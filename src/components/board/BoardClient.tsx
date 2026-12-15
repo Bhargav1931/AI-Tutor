@@ -45,6 +45,7 @@ import {
   ConceptBoardCanvas,
   type ConceptBoardCanvasHandle,
 } from './ConceptBoardCanvas';
+import { VideoShelf } from '@/components/VideoShelf';
 
 interface ChapterSuggestion {
   id: string;
@@ -1004,6 +1005,16 @@ export function BoardClient() {
                 </div>
               </div>
             </section>
+
+            {/* Relevant YouTube Videos for this Concept */}
+            <VideoShelf
+              topic={board.grounded ? board.title : board.topic}
+              standard={board.standard}
+              subjectSlug={board.subjectSlug}
+              chapterId={board.citations[0]?.chapterId}
+              limit={3}
+              heading="Watch & Reinforce on YouTube"
+            />
           </>
         )}
       </div>

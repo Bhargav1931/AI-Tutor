@@ -25,6 +25,7 @@ import { getSubjectMeta } from '@/lib/subjects';
 import { cn } from '@/lib/utils';
 import { ModeIcon } from './SubjectIcon';
 import { DiagramRenderer } from './tutor/DiagramRenderer';
+import { VideoShelf } from './VideoShelf';
 
 export function ChapterReaderClient({
   chapter,
@@ -123,7 +124,8 @@ export function ChapterReaderClient({
 
       <div className="grid gap-8 lg:grid-cols-12">
         {/* Main Editorial Textbook Column */}
-        <article className="space-y-8 rounded-3xl border border-paper-border bg-white p-6 shadow-card sm:p-10 lg:col-span-8">
+        <div className="space-y-6 lg:col-span-8">
+        <article className="space-y-8 rounded-3xl border border-paper-border bg-white p-6 shadow-card sm:p-10">
           <header className="space-y-3 border-b border-paper-border pb-6">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className={cn('rounded-full border px-2.5 py-0.5 font-semibold', meta.badgeClass)}>
@@ -271,6 +273,16 @@ export function ChapterReaderClient({
             ))}
           </div>
         </article>
+
+        <VideoShelf
+          topic={chapter.title}
+          standard={user.standard}
+          subjectSlug={chapter.subjectSlug}
+          chapterId={chapter.id}
+          limit={3}
+          heading="Related YouTube Videos"
+        />
+        </div>
 
         {/* Sticky Right Rail: Contents + Quick Study Launcher */}
         <aside className="space-y-4 lg:col-span-4">
