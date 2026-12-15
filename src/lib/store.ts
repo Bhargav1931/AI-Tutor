@@ -12,6 +12,7 @@ import type {
   SubjectSlug,
   TextbookChapter,
   User,
+  UserRole,
 } from '@/types';
 import { CURATED_CHAPTERS } from '@/data/textbooks';
 import { isSupabaseServiceConfigured, isVercelRuntime } from './env';
@@ -33,6 +34,21 @@ export const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 let writeQueue: Promise<unknown> = Promise.resolve();
 let supabaseAdmin: SupabaseClient | null | undefined;
 let supabaseSeededCheckDone = false;
+let cachedLocalDb: DatabaseSchema | null = null;
+let cachedLocalDbMtimeMs = 0;
+let cachedNcertChapters: TextbookChapter[] = [];
+let cachedNcertChaptersAt = 0;
+
+export function isConfiguredDeveloperEmail(email: string): boolean {
+  const raw = process.env.DEVELOPER_EMAILS?.trim();
+  if (!raw) return false;
+  const target = email.trim().toLowerCase();
+  return raw
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(target);
+}
 
 function getSupabaseAdmin(): SupabaseClient | null {
   if (!isSupabaseServiceConfigured() || !shouldAttemptSupabase()) return null;
@@ -120,6 +136,7 @@ type StudentRow = {
   name: string;
   email: string;
   password_hash: string;
+  role?: string | null;
   standard: number;
   board: string;
   preferred_mode: string;
@@ -137,11 +154,14 @@ type StudentRow = {
 };
 
 function rowToUser(r: StudentRow): User {
+  const resolvedRole: UserRole =
+    r.role === 'developer' || isConfiguredDeveloperEmail(r.email) ? 'developer' : 'student';
   return {
     id: r.id,
     name: r.name,
     email: r.email,
     passwordHash: r.password_hash,
+    role: resolvedRole,
     standard: Number(r.standard) || 8,
     board: (r.board as BoardType) || 'CBSE / NCERT',
     preferredMode: (r.preferred_mode as AnswerMode) || 'explain',
@@ -165,6 +185,7 @@ function userToRow(u: User): StudentRow {
     name: u.name,
     email: u.email.toLowerCase(),
     password_hash: u.passwordHash,
+    role: u.role === 'developer' ? 'developer' : 'student',
     standard: u.standard,
     board: u.board,
     preferred_mode: u.preferredMode,
@@ -298,6 +319,31 @@ function hashSeedPassword(password: string): string {
   return `${salt}:${derived}`;
 }
 
+function createSeedDevUser(now = new Date().toISOString()): User {
+  const password = process.env.DEVELOPER_DEFAULT_PASSWORD?.trim() || 'dev12345';
+  return {
+    id: 'demo-developer',
+    name: 'Bookspark Developer',
+    email: 'dev@bookspark.edu',
+    passwordHash: hashSeedPassword(password),
+    role: 'developer',
+    standard: 10,
+    board: 'CBSE / NCERT',
+    preferredMode: 'explain',
+    preferredModel: 'auto',
+    createdAt: now,
+    updatedAt: now,
+    completedChapterIds: [],
+    quizzesTaken: 0,
+    quizScoreSum: 0,
+    quizTotalSum: 0,
+    questionsAsked: 0,
+    streakDays: 1,
+    lastActiveDate: todayDateString(),
+    isDemo: true,
+  };
+}
+
 function createSeedDatabase(): DatabaseSchema {
   const now = new Date().toISOString();
   const today = todayDateString();
@@ -400,7 +446,7 @@ function createSeedDatabase(): DatabaseSchema {
 
   return {
     version: 1,
-    users: [kabir, aarav, ananya],
+    users: [kabir, aarav, ananya, createSeedDevUser(now)],
     uploadedChapters: [],
     conversations: [],
     savedNotes: [sampleNote],
@@ -450,9 +496,33 @@ async function ensureDirs(): Promise<void> {
 async function readLocalDbUnsafe(): Promise<DatabaseSchema> {
   await ensureDirs();
   try {
+    const stat = await fs.stat(DB_PATH);
+    if (cachedLocalDb && stat.mtimeMs === cachedLocalDbMtimeMs) {
+      return cachedLocalDb;
+    }
     const raw = await fs.readFile(DB_PATH, 'utf-8');
     const parsed = JSON.parse(raw) as DatabaseSchema;
     if (!parsed || !Array.isArray(parsed.users)) throw new Error('Invalid DB file');
+    // Normalize roles and ensure default developer console account exists without touching student records
+    let dirty = false;
+    for (const u of parsed.users) {
+      if (!u.role) {
+        u.role = isConfiguredDeveloperEmail(u.email) ? 'developer' : 'student';
+        dirty = true;
+      } else if (isConfiguredDeveloperEmail(u.email) && u.role !== 'developer') {
+        u.role = 'developer';
+        dirty = true;
+      }
+    }
+    if (!parsed.users.some((u) => u.email.toLowerCase() === 'dev@bookspark.edu')) {
+      parsed.users.push(createSeedDevUser());
+      dirty = true;
+    }
+    cachedLocalDb = parsed;
+    cachedLocalDbMtimeMs = stat.mtimeMs;
+    if (dirty) {
+      await writeLocalDbUnsafe(parsed);
+    }
     return parsed;
   } catch {
     const seed = createSeedDatabase();
@@ -466,6 +536,13 @@ async function writeLocalDbUnsafe(db: DatabaseSchema): Promise<void> {
   const tmpPath = `${DB_PATH}.${crypto.randomBytes(6).toString('hex')}.tmp`;
   await fs.writeFile(tmpPath, JSON.stringify(db, null, 2), 'utf-8');
   await fs.rename(tmpPath, DB_PATH);
+  cachedLocalDb = db;
+  try {
+    const stat = await fs.stat(DB_PATH);
+    cachedLocalDbMtimeMs = stat.mtimeMs;
+  } catch {
+    cachedLocalDbMtimeMs = Date.now();
+  }
 }
 
 async function withDbWrite<T>(mutator: (db: DatabaseSchema) => Promise<T> | T): Promise<T> {
@@ -587,6 +664,7 @@ export async function createUser(input: {
     name: input.name.trim(),
     email: normalized,
     passwordHash: input.passwordHash,
+    role: isConfiguredDeveloperEmail(normalized) ? 'developer' : 'student',
     standard: Math.max(1, Math.min(12, Math.round(input.standard))),
     board: input.board,
     preferredMode: input.preferredMode,
@@ -635,11 +713,13 @@ export async function ensureUserFromSnapshot(snapshot: {
   isDemo?: boolean;
 }): Promise<User> {
   const now = new Date().toISOString();
+  const restoredEmail = (snapshot.email || `${snapshot.id}@bookspark.edu`).toLowerCase();
   const restored: User = {
     id: snapshot.id,
     name: snapshot.name || 'Student',
-    email: (snapshot.email || `${snapshot.id}@bookspark.edu`).toLowerCase(),
+    email: restoredEmail,
     passwordHash: hashSeedPassword(crypto.randomBytes(24).toString('hex')),
+    role: isConfiguredDeveloperEmail(restoredEmail) || snapshot.id === 'demo-developer' ? 'developer' : 'student',
     standard: Math.max(1, Math.min(12, Math.round(snapshot.standard || 8))),
     board: snapshot.board || 'CBSE / NCERT',
     preferredMode: snapshot.preferredMode || 'explain',
@@ -857,16 +937,88 @@ export async function incrementQuestionsAsked(userId: string): Promise<void> {
 
 // ===================== CHAPTERS =====================
 
+type NcertChapterRow = {
+  id: string;
+  book_code: string;
+  standard: number;
+  subject_slug: string;
+  chapter_number: number;
+  title: string;
+  book_title: string;
+  summary: string;
+  estimated_minutes: number;
+  page_range: string;
+  difficulty: string;
+  tags: string[] | null;
+  sections: TextbookChapter['sections'];
+  source_url: string | null;
+  file_name: string | null;
+  created_at: string;
+};
+
+function rowToNcertChapter(r: NcertChapterRow): TextbookChapter {
+  return {
+    id: r.id,
+    bookCode: r.book_code,
+    standard: Number(r.standard),
+    subjectSlug: r.subject_slug as SubjectSlug,
+    chapterNumber: Number(r.chapter_number) || 1,
+    title: r.title,
+    bookTitle: r.book_title,
+    summary: r.summary || '',
+    estimatedMinutes: Number(r.estimated_minutes) || 12,
+    pageRange: r.page_range || 'p. 1',
+    difficulty: (r.difficulty as TextbookChapter['difficulty']) || 'Core',
+    tags: Array.isArray(r.tags) ? r.tags : [],
+    sections: Array.isArray(r.sections) ? r.sections : [],
+    source: 'ncert',
+    sourceKind: 'ncert',
+    sourceUrl: r.source_url || undefined,
+    fileName: r.file_name || undefined,
+    createdAt: r.created_at,
+  };
+}
+
+async function getIngestedNcertChapters(sb: SupabaseClient): Promise<TextbookChapter[]> {
+  const now = Date.now();
+  if (cachedNcertChaptersAt > 0 && now - cachedNcertChaptersAt < 60_000) {
+    return cachedNcertChapters;
+  }
+  try {
+    const res = await sb
+      .from('ncert_chapters')
+      .select('*')
+      .order('standard', { ascending: true })
+      .order('book_code', { ascending: true })
+      .order('chapter_number', { ascending: true })
+      .limit(2000);
+    if (!res.error && Array.isArray(res.data)) {
+      cachedNcertChapters = (res.data as NcertChapterRow[]).map(rowToNcertChapter);
+      cachedNcertChaptersAt = now;
+      return cachedNcertChapters;
+    }
+  } catch {
+    // Non-fatal: table may be empty or not migrated yet
+  }
+  return cachedNcertChapters;
+}
+
+export function invalidateNcertChaptersCache(): void {
+  cachedNcertChaptersAt = 0;
+}
+
 export async function getAllChaptersForUser(userId: string): Promise<TextbookChapter[]> {
   const sbRes = await trySupabase(async (sb) => {
-    const rows = assertSbOk(
-      await sb
+    const [uploadedRes, ncert] = await Promise.all([
+      sb
         .from('student_chapters')
         .select('*')
         .eq('uploaded_by', userId)
-        .order('created_at', { ascending: false })
-    ) as ChapterRow[];
-    return [...CURATED_CHAPTERS, ...rows.map(rowToChapter)];
+        .order('created_at', { ascending: false }),
+      getIngestedNcertChapters(sb),
+    ]);
+    const rows = assertSbOk(uploadedRes) as ChapterRow[];
+    return [...CURATED_CHAPTERS, ...ncert, ...rows.map(rowToChapter)];
   });
   if (sbRes.ok) return sbRes.data;
 
@@ -1203,4 +1355,116 @@ export async function getTotalStudentCount(): Promise<number> {
   });
   if (sbRes.ok) return sbRes.data;
   return withDbRead((db) => db.users.length);
+}
+
+// ===================== DEVELOPER ADMIN HELPERS =====================
+
+export async function listAllUsersForDev(): Promise<Omit<User, 'passwordHash'>[]> {
+  const sbRes = await trySupabase(async (sb) => {
+    const rows = assertSbOk(
+      await sb.from('students').select('*').order('created_at', { ascending: false })
+    ) as StudentRow[];
+    return rows.map((r) => {
+      const u = rowToUser(r);
+      const { passwordHash: _pw, ...safe } = u;
+      void _pw;
+      return safe;
+    });
+  });
+  if (sbRes.ok) return sbRes.data;
+  return withDbRead((db) =>
+    db.users.map((u) => {
+      const { passwordHash: _pw, ...safe } = u;
+      void _pw;
+      return safe;
+    })
+  );
+}
+
+export async function updateUserRole(userId: string, role: UserRole): Promise<boolean> {
+  const now = new Date().toISOString();
+  const sbRes = await trySupabase(async (sb) => {
+    const updated = assertSbOk(
+      await sb
+        .from('students')
+        .update({ role, updated_at: now })
+        .eq('id', userId)
+        .select('id')
+    ) as Array<{ id: string }>;
+    return updated.length > 0;
+  });
+  if (sbRes.ok) return sbRes.data;
+  return withDbWrite((db) => {
+    const u = db.users.find((x) => x.id === userId);
+    if (!u) return false;
+    u.role = role;
+    u.updatedAt = now;
+    return true;
+  });
+}
+
+export async function getDevDbCounts(): Promise<{
+  students: number;
+  developers: number;
+  curatedChapters: number;
+  ncertBooks: number;
+  ncertChapters: number;
+  studentChapters: number;
+  conversations: number;
+  notes: number;
+  textbookChunks: number;
+}> {
+  const sbRes = await trySupabase(async (sb) => {
+    const countOf = async (table: string, filter?: [string, string]) => {
+      let q = sb.from(table).select('*', { count: 'exact', head: true });
+      if (filter) q = q.eq(filter[0], filter[1]);
+      const { count } = await q;
+      return count ?? 0;
+    };
+    const [
+      students,
+      developers,
+      curatedChapters,
+      ncertBooks,
+      ncertChapters,
+      studentChapters,
+      conversations,
+      notes,
+      textbookChunks,
+    ] = await Promise.all([
+      countOf('students'),
+      countOf('students', ['role', 'developer']),
+      countOf('curated_chapters'),
+      countOf('ncert_books'),
+      countOf('ncert_chapters'),
+      countOf('student_chapters'),
+      countOf('student_conversations'),
+      countOf('student_notes'),
+      countOf('textbook_chunks'),
+    ]);
+    return {
+      students,
+      developers,
+      curatedChapters,
+      ncertBooks,
+      ncertChapters,
+      studentChapters,
+      conversations,
+      notes,
+      textbookChunks,
+    };
+  });
+  if (sbRes.ok) return sbRes.data;
+
+  return withDbRead((db) => ({
+    students: db.users.length,
+    developers: db.users.filter((u) => u.role === 'developer').length,
+    curatedChapters: CURATED_CHAPTERS.length,
+    ncertBooks: 0,
+    ncertChapters: 0,
+    studentChapters: db.uploadedChapters.length,
+    conversations: db.conversations.length,
+    notes: db.savedNotes.length,
+    textbookChunks: 0,
+  }));
 }

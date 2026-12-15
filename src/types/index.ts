@@ -33,11 +33,14 @@ export type ModelSelectionId =
   | 'openrouter-auto'
   | 'local-rag';
 
+export type UserRole = 'student' | 'developer';
+
 export interface User {
   id: string;
   name: string;
   email: string;
   passwordHash: string;
+  role?: UserRole;
   standard: number; // 1..12
   board: BoardType;
   preferredMode: AnswerMode;
@@ -135,8 +138,9 @@ export interface TextbookChapter {
   difficulty: 'Foundational' | 'Core' | 'Deep Dive';
   tags: string[];
   sections: ChapterSection[];
-  source: 'curated' | 'uploaded';
-  sourceKind?: 'curated' | 'file' | 'url' | 'paste';
+  source: 'curated' | 'ncert' | 'uploaded';
+  sourceKind?: 'curated' | 'ncert' | 'file' | 'url' | 'paste';
+  bookCode?: string;
   sourceUrl?: string;
   uploadedBy?: string;
   fileName?: string;
@@ -164,7 +168,7 @@ export interface TextbookChunk {
   storySeed?: { character: string; setting: string };
   myth?: { myth: string; truth: string };
   activity?: { title: string; time: string; steps: string[] };
-  source: 'curated' | 'uploaded';
+  source: 'curated' | 'ncert' | 'uploaded';
   uploadedBy?: string;
 }
 

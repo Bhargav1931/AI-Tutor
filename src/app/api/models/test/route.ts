@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getRequestUser } from '@/lib/auth';
+import { requireDeveloper } from '@/lib/auth';
 import { resolveApiKeys } from '@/lib/api-keys';
 import { testProviderConnection } from '@/lib/rag/llm';
 
@@ -10,8 +10,8 @@ const schema = z.object({
 });
 
 export async function POST(req: Request) {
-  const user = await getRequestUser(req);
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const gate = await requireDeveloper(req);
+  if (!gate.ok) return gate.response;
 
   try {
     const body = await req.json();

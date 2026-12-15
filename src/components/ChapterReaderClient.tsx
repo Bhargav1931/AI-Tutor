@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
@@ -24,8 +25,14 @@ import { ANSWER_MODES, formatStandard } from '@/lib/standards';
 import { getSubjectMeta } from '@/lib/subjects';
 import { cn } from '@/lib/utils';
 import { ModeIcon } from './SubjectIcon';
-import { DiagramRenderer } from './tutor/DiagramRenderer';
-import { VideoShelf } from './VideoShelf';
+const DiagramRenderer = dynamic(
+  () => import('./tutor/DiagramRenderer').then((m) => m.DiagramRenderer),
+  { ssr: false }
+);
+const VideoShelf = dynamic(
+  () => import('./VideoShelf').then((m) => m.VideoShelf),
+  { ssr: false }
+);
 
 export function ChapterReaderClient({
   chapter,

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getRequestUser } from '@/lib/auth';
 import { deleteUploadedChapter, getChapterById } from '@/lib/store';
 import { chunkChapter } from '@/lib/rag/chunker';
+import { deleteChapterVectors } from '@/lib/rag/vector-store';
 
 export async function GET(
   req: Request,
@@ -38,5 +39,6 @@ export async function DELETE(
       { status: 404 }
     );
   }
+  await deleteChapterVectors(id);
   return NextResponse.json({ ok: true });
 }

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import {
   Bookmark,
   BookmarkCheck,
@@ -22,10 +23,23 @@ import { cn } from '@/lib/utils';
 import { RichText } from '@/components/RichText';
 import { ModeIcon } from '@/components/SubjectIcon';
 import { StepsWalkthrough } from './StepsWalkthrough';
-import { DiagramRenderer } from './DiagramRenderer';
-import { FlashcardDeck } from './FlashcardDeck';
-import { QuizWidget } from './QuizWidget';
-import { VideoShelf } from '@/components/VideoShelf';
+
+const DiagramRenderer = dynamic(
+  () => import('./DiagramRenderer').then((m) => m.DiagramRenderer),
+  { ssr: false }
+);
+const FlashcardDeck = dynamic(
+  () => import('./FlashcardDeck').then((m) => m.FlashcardDeck),
+  { ssr: false }
+);
+const QuizWidget = dynamic(
+  () => import('./QuizWidget').then((m) => m.QuizWidget),
+  { ssr: false }
+);
+const VideoShelf = dynamic(
+  () => import('@/components/VideoShelf').then((m) => m.VideoShelf),
+  { ssr: false }
+);
 
 interface AnswerCardProps {
   messageId: string;

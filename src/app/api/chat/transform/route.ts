@@ -5,7 +5,7 @@ import { resolveApiKeys } from '@/lib/api-keys';
 import { MODEL_SELECTION_IDS } from '@/lib/models';
 import { normalizeAnswerMode } from '@/lib/standards';
 import { getAllChaptersForUser, getConversation, saveConversation } from '@/lib/store';
-import { retrieveChunks } from '@/lib/rag/retriever';
+import { retrieveChunksHybrid } from '@/lib/rag/retriever';
 import { generateTutorAnswer } from '@/lib/rag/llm';
 import { extractQueryFromCitations } from '@/lib/rag/synthesizer';
 
@@ -64,13 +64,14 @@ export async function POST(req: Request) {
       extractQueryFromCitations(target.citations ?? []);
 
     const chapters = await getAllChaptersForUser(user.id);
-    const retrieval = retrieveChunks({
+    const retrieval = await retrieveChunksHybrid({
       chapters,
       query: target.retrievalQuery || question,
       standard: activeStandard,
       subjectSlug: conversation.subjectSlug,
       chapterId: conversation.chapterId,
       includeOtherStandards: conversation.includeOtherStandards,
+      userId: user.id,
       topK: 4,
     });
 

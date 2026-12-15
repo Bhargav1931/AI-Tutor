@@ -31,7 +31,7 @@ import { useUser } from '@/components/UserContext';
 import { MODEL_CATALOG } from '@/lib/models';
 import { ALL_STANDARDS, formatStandard, normalizeAnswerMode } from '@/lib/standards';
 import { ALL_SUBJECT_SLUGS, getSubjectMeta, getSubjectsForStandard } from '@/lib/subjects';
-import { getStarterPromptsForStandard } from '@/data/textbooks';
+import { getStarterPromptsForStandard } from '@/data/starters';
 import { cn, formatBytes, formatRelativeTime } from '@/lib/utils';
 import { ModeIcon, SubjectIcon } from '@/components/SubjectIcon';
 import { AnswerCard } from './AnswerCard';
@@ -478,42 +478,44 @@ export function TutorWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="inline-flex items-center gap-1 rounded-lg border border-paper-border bg-paper px-2 py-1">
-              <Cpu
-                className={cn(
-                  'h-3.5 w-3.5 shrink-0',
-                  engine.multimodalCloud ? 'text-emerald-600' : 'text-ochre'
-                )}
-              />
-              <select
-                value={selectedModel}
-                onChange={(e) => setSelectedModel(e.target.value as ModelSelectionId)}
-                aria-label="Select AI model"
-                className="bg-transparent text-xs font-medium text-ink focus:outline-none"
-              >
-                {MODEL_CATALOG.map((m) => {
-                  const provStatus =
-                    m.provider === 'auto' || m.provider === 'local-rag'
-                      ? { configured: true }
-                      : engine.providers.find((p) => p.id === m.provider);
-                  return (
-                    <option key={m.id} value={m.id}>
-                      {m.shortLabel}
-                      {provStatus?.configured ? '' : ' (add key)'}
-                    </option>
-                  );
-                })}
-              </select>
-              {!engine.multimodalCloud && (
-                <Link
-                  href="/profile#models"
-                  title="Connect Gemini, OpenAI, Claude, or OpenRouter"
-                  className="ml-0.5 rounded bg-forest-tint px-1.5 py-0.5 text-[10px] font-semibold text-forest hover:bg-forest hover:text-white"
+            {user.role === 'developer' && (
+              <div className="inline-flex items-center gap-1 rounded-lg border border-paper-border bg-paper px-2 py-1">
+                <Cpu
+                  className={cn(
+                    'h-3.5 w-3.5 shrink-0',
+                    engine.multimodalCloud ? 'text-emerald-600' : 'text-ochre'
+                  )}
+                />
+                <select
+                  value={selectedModel}
+                  onChange={(e) => setSelectedModel(e.target.value as ModelSelectionId)}
+                  aria-label="Select AI model"
+                  className="bg-transparent text-xs font-medium text-ink focus:outline-none"
                 >
-                  + Key
-                </Link>
-              )}
-            </div>
+                  {MODEL_CATALOG.map((m) => {
+                    const provStatus =
+                      m.provider === 'auto' || m.provider === 'local-rag'
+                        ? { configured: true }
+                        : engine.providers.find((p) => p.id === m.provider);
+                    return (
+                      <option key={m.id} value={m.id}>
+                        {m.shortLabel}
+                        {provStatus?.configured ? '' : ' (add key)'}
+                      </option>
+                    );
+                  })}
+                </select>
+                {!engine.multimodalCloud && (
+                  <Link
+                    href="/dev/models"
+                    title="Configure AI provider keys in Developer Console"
+                    className="ml-0.5 rounded bg-forest-tint px-1.5 py-0.5 text-[10px] font-semibold text-forest hover:bg-forest hover:text-white"
+                  >
+                    + Key
+                  </Link>
+                )}
+              </div>
+            )}
 
             <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-ink-secondary">
               <input

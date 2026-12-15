@@ -21,7 +21,7 @@ import type { SubjectSlug, TextbookChapter } from '@/types';
 import { useUser } from './UserContext';
 import { formatStandard } from '@/lib/standards';
 import { getSubjectMeta, getSubjectsForStandard } from '@/lib/subjects';
-import { getStarterPromptsForStandard } from '@/data/textbooks';
+import { getStarterPromptsForStandard } from '@/data/starters';
 import { cn, formatRelativeTime } from '@/lib/utils';
 import { SubjectIcon } from './SubjectIcon';
 

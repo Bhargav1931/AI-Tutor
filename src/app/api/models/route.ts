@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getRequestUser, isHttpsRequest } from '@/lib/auth';
+import { isHttpsRequest, requireDeveloper } from '@/lib/auth';
 import {
   getSessionApiKeys,
   resolveApiKeys,
@@ -10,8 +10,8 @@ import {
 import { buildEngineStatus } from '@/lib/env';
 
 export async function GET(req: Request) {
-  const user = await getRequestUser(req);
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const gate = await requireDeveloper(req);
+  if (!gate.ok) return gate.response;
   const { keys, sources } = await resolveApiKeys(req);
   return NextResponse.json(
     { engine: buildEngineStatus(keys, sources) },
@@ -25,8 +25,8 @@ const updateSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const user = await getRequestUser(req);
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const gate = await requireDeveloper(req);
+  if (!gate.ok) return gate.response;
 
   try {
     const body = await req.json();

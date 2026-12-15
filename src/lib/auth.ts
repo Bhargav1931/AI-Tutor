@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
 import { cookies } from 'next/headers';
-import type { NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 import { getSessionSecret } from './env';
 import type { AnswerMode, BoardType, ModelSelectionId, SafeUser, User } from '@/types';
-import { ensureUserFromSnapshot, findUserById } from './store';
+import { ensureUserFromSnapshot, findUserById, isConfiguredDeveloperEmail } from './store';
 
 export const SESSION_COOKIE_NAME = 'bookspark_session';
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7; // 7 days
@@ -39,7 +39,18 @@ export function verifyPassword(password: string, storedHash: string): boolean {
 export function toSafeUser(user: User): SafeUser {
   const { passwordHash: _ignored, ...safe } = user;
   void _ignored;
-  return safe;
+  return {
+    ...safe,
+    role:
+      user.role === 'developer' || isConfiguredDeveloperEmail(user.email)
+        ? 'developer'
+        : 'student',
+  };
+}
+
+export function isDeveloper(user: SafeUser | User | null | undefined): boolean {
+  if (!user) return false;
+  return user.role === 'developer' || isConfiguredDeveloperEmail(user.email);
 }
 
 export async function createSessionToken(
@@ -197,4 +208,26 @@ export async function getRequestUser(req: Request): Promise<SafeUser | null> {
     }
   }
   return getCurrentUser();
+}
+
+export async function requireDeveloper(
+  req: Request
+): Promise<{ ok: true; user: SafeUser } | { ok: false; response: NextResponse }> {
+  const user = await getRequestUser(req);
+  if (!user) {
+    return {
+      ok: false,
+      response: NextResponse.json({ error: 'Authentication required.' }, { status: 401 }),
+    };
+  }
+  if (!isDeveloper(user)) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: 'Developer access required. Sign in with a developer account.' },
+        { status: 403 }
+      ),
+    };
+  }
+  return { ok: true, user };
 }

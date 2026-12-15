@@ -4,7 +4,7 @@ import { getRequestUser } from '@/lib/auth';
 import { resolveApiKeys } from '@/lib/api-keys';
 import { MODEL_SELECTION_IDS } from '@/lib/models';
 import { getAllChaptersForUser, incrementQuestionsAsked } from '@/lib/store';
-import { retrieveChunks } from '@/lib/rag/retriever';
+import { retrieveChunksHybrid } from '@/lib/rag/retriever';
 import { generateConceptBoard } from '@/lib/board/generator';
 import type { SubjectSlug } from '@/types';
 
@@ -44,13 +44,14 @@ export async function POST(req: Request) {
       resolveApiKeys(req),
     ]);
 
-    const retrieval = retrieveChunks({
+    const retrieval = await retrieveChunksHybrid({
       chapters,
       query: topic,
       standard: targetStandard,
       subjectSlug: validSubject,
       chapterId: chapterId || undefined,
       includeOtherStandards,
+      userId: user.id,
       topK: 4,
     });
 

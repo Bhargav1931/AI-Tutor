@@ -1,14 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getRequestUser } from '@/lib/auth';
-import { getEngineStatus } from '@/lib/env';
 import {
   getAllChaptersForUser,
   listConversations,
   listSavedNotes,
-  probeSupabaseConnection,
 } from '@/lib/store';
 import { chunkChapter } from '@/lib/rag/chunker';
-import { CURATED_CHAPTERS } from '@/data/textbooks';
 import { getSubjectMeta, getSubjectsForStandard } from '@/lib/subjects';
 
 export const dynamic = 'force-dynamic';
@@ -17,11 +14,7 @@ export async function GET(req: Request) {
   const user = await getRequestUser(req);
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-  const url = new URL(req.url);
-  const forceProbe = url.searchParams.get('probe') === '1';
-
-  const [dbProbe, allChapters, conversations, notes] = await Promise.all([
-    probeSupabaseConnection(forceProbe),
+  const [allChapters, conversations, notes] = await Promise.all([
     getAllChaptersForUser(user.id),
     listConversations(user.id),
     listSavedNotes(user.id),
@@ -93,25 +86,15 @@ export async function GET(req: Request) {
       pageRange: c.pageRange,
     }));
 
-  const engine = getEngineStatus();
-
   return NextResponse.json(
     {
       student: user,
-      backend: {
-        storageProvider: engine.storageProvider,
-        storageLabel: engine.storageLabel,
-        supabaseConfigured: dbProbe.configured,
-        supabaseLive: dbProbe.live,
-        supabaseProjectRef: dbProbe.projectRef,
-        supabaseError: dbProbe.error,
-        tables: [
-          { name: 'students', label: 'Your Profile Record', count: 1 },
-          { name: 'curated_chapters', label: 'Built-in Textbook Chapters', count: CURATED_CHAPTERS.length },
-          { name: 'student_chapters', label: 'Your Uploaded / URL Chapters', count: uploadedChapters.length },
-          { name: 'student_conversations', label: 'Your Tutor Chats', count: conversationRows.length },
-          { name: 'student_notes', label: 'Your Saved Notes', count: noteRows.length },
-        ],
+      summary: {
+        totalChapters: allChapters.length,
+        completedCount: completedChapters.length,
+        uploadedCount: uploadedChapters.length,
+        conversationCount: conversationRows.length,
+        noteCount: noteRows.length,
       },
       subjectProgress,
       completedChapters,

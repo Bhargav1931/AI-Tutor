@@ -8,7 +8,10 @@
     "start": "next start -H 0.0.0.0 -p 3000",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test:rag": "npx tsx scripts/test-rag.ts"
+    "test:rag": "npx tsx scripts/test-rag.ts",
+    "test:ingest": "python3 scripts/test-ingest.py",
+    "export:catalog": "npx tsx scripts/ingest-curated.ts --export-catalog scripts/ncert-catalog.json",
+    "seed:vectors": "npx tsx scripts/ingest-curated.ts"
   },
   "dependencies": {
     "@fontsource/fraunces": "^5.2.5",

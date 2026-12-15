@@ -4,15 +4,16 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
+  BarChart3,
   Bookmark,
   BookOpen,
-  Database,
   FolderUp,
   Home,
   LogOut,
   Menu,
   MessageSquareText,
   Presentation,
+  Terminal,
   X,
 } from 'lucide-react';
 import { Logo } from './Logo';
@@ -28,7 +29,7 @@ const NAV_ITEMS = [
   { href: '/board', label: 'Concept Board', icon: Presentation },
   { href: '/library', label: 'Textbooks', icon: FolderUp },
   { href: '/notes', label: 'Saved Notes', icon: Bookmark },
-  { href: '/records', label: 'My Records', icon: Database },
+  { href: '/records', label: 'My Progress', icon: BarChart3 },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -109,7 +110,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Footer */}
-      <div className="pt-4">
+      <div className="space-y-2 pt-4">
+        {user.role === 'developer' && (
+          <Link
+            href="/dev"
+            onClick={() => setMobileOpen(false)}
+            className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-semibold text-slate-100 transition hover:bg-slate-800"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Terminal className="h-3.5 w-3.5 text-emerald-400" />
+              Developer Console
+            </span>
+            <span className="font-mono text-[10px] text-slate-400">/dev</span>
+          </Link>
+        )}
         <div className="flex items-center gap-2 rounded-xl border border-paper-border bg-white px-2.5 py-2">
           <Link
             href="/profile"
