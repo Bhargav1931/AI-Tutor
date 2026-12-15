@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   Bookmark,
   BookmarkCheck,
@@ -10,6 +11,7 @@ import {
   Copy,
   Info,
   Loader2,
+  Presentation,
   Sparkles,
   Square,
   Volume2,
@@ -330,6 +332,13 @@ export function AnswerCard({
                 );
               })}
               {isTransforming && <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin text-forest" />}
+              <Link
+                href={`/board?topic=${encodeURIComponent(answer.headline)}&standard=${answer.standard}${citations[0] ? `&subject=${citations[0].subjectSlug}&chapter=${citations[0].chapterId}` : ''}`}
+                className="inline-flex items-center gap-1 rounded-full border border-ochre/35 bg-ochre-tint/70 px-2.5 py-1 text-[11px] font-semibold text-ochre transition hover:bg-ochre hover:text-white"
+              >
+                <Presentation className="h-3 w-3" />
+                <span>AI Board</span>
+              </Link>
             </div>
 
             <label className="inline-flex items-center gap-1.5 text-[11px] text-ink-muted">

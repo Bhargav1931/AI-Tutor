@@ -14,6 +14,7 @@ import {
   LogOut,
   Menu,
   MessageSquareText,
+  Presentation,
   Settings2,
   X,
 } from 'lucide-react';
@@ -27,6 +28,7 @@ const NAV_ITEMS = [
   { href: '/dashboard', label: 'Home', icon: Home },
   { href: '/subjects', label: 'Subjects', icon: BookOpen },
   { href: '/tutor', label: 'AI Tutor', icon: MessageSquareText },
+  { href: '/board', label: 'AI Board', icon: Presentation },
   { href: '/library', label: 'Textbooks', icon: FolderUp },
   { href: '/notes', label: 'Saved Notes', icon: Bookmark },
   { href: '/records', label: 'My Records', icon: Database },
@@ -40,7 +42,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [signingOut, setSigningOut] = useState(false);
 
   const tier = getTierForStandard(user.standard);
-  const isTutor = pathname.startsWith('/tutor');
+  const isFullBleed = pathname.startsWith('/tutor') || pathname.startsWith('/board');
 
   async function handleLogout() {
     setSigningOut(true);
@@ -254,7 +256,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
         </header>
 
-        <main className={cn('min-w-0 flex-1', isTutor ? 'flex flex-col' : 'px-4 py-6 sm:px-8 lg:px-10 lg:py-8')}>
+        <main className={cn('min-w-0 flex-1', isFullBleed ? 'flex flex-col' : 'px-4 py-6 sm:px-8 lg:px-10 lg:py-8')}>
           {children}
         </main>
       </div>

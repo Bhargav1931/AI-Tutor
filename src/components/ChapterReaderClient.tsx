@@ -15,6 +15,7 @@ import {
   Lightbulb,
   Loader2,
   MessageSquareText,
+  Presentation,
   Sparkles,
 } from 'lucide-react';
 import type { AnswerMode, TextbookChapter } from '@/types';
@@ -103,6 +104,13 @@ export function ChapterReaderClient({
             )}
             {completed ? 'Marked as read' : 'Mark as read'}
           </button>
+          <Link
+            href={`/board?topic=${encodeURIComponent(chapter.title)}&subject=${chapter.subjectSlug}&chapter=${chapter.id}&standard=${user.standard}`}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-forest-border bg-forest-tint px-3.5 py-2 text-xs font-semibold text-forest transition hover:bg-forest hover:text-white"
+          >
+            <Presentation className="h-4 w-4" />
+            AI Board
+          </Link>
           <Link
             href={`/tutor?subject=${chapter.subjectSlug}&chapter=${chapter.id}`}
             className="inline-flex items-center gap-1.5 rounded-xl bg-forest px-3.5 py-2 text-xs font-semibold text-white shadow-soft transition hover:bg-forest-hover"
