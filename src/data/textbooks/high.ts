@@ -1,0 +1,507 @@
+import type { TextbookChapter } from '@/types';
+
+const CREATED = '2026-06-01T00:00:00.000Z';
+
+export const HIGH_CHAPTERS: TextbookChapter[] = [
+  // ===================== CLASS 9 =====================
+  {
+    id: 'c9-sci-1',
+    standard: 9,
+    subjectSlug: 'science',
+    chapterNumber: 9,
+    title: 'Force and Newton’s Laws of Motion',
+    bookTitle: 'Science · Class 9 NCERT',
+    summary: 'Master inertia, momentum, F = ma, action-reaction pairs, and the three equations of motion.',
+    estimatedMinutes: 12,
+    pageRange: 'pp. 114–126',
+    difficulty: 'Core',
+    tags: ['newton', 'laws of motion', 'inertia', 'momentum', 'acceleration', 'velocity', 'force', 'action reaction', 'fma'],
+    source: 'curated',
+    createdAt: CREATED,
+    sections: [
+      {
+        id: 'c9-sci-1-s1',
+        heading: 'Newton’s First, Second & Third Laws',
+        page: 115,
+        content:
+          'Sir Isaac Newton summarized all everyday motion in three universal laws. First Law (Law of Inertia): An object remains at rest or continues in uniform motion along a straight line unless acted upon by an unbalanced external force. Inertia is the natural resistance to change in motion and is measured directly by an object’s mass. Second Law: The rate of change of momentum (p = mv) of an object is directly proportional to the applied unbalanced force and takes place in its direction, yielding F = ma (where 1 N = 1 kg·m/s²). Third Law: To every action, there is always an equal and opposite reaction — and crucially, the two forces always act on two DIFFERENT bodies.',
+        keyPoints: [
+          '1st Law (Inertia): heavier mass = greater inertia (why seatbelts catch you when a car brakes suddenly).',
+          '2nd Law: F = Δp / Δt = ma. Increasing stopping time Δt reduces impact force (why cricketers pull hands back while catching!).',
+          '3rd Law: F_AB = −F_BA; action and reaction act simultaneously on two separate bodies, so they do not cancel each other.',
+        ],
+        formulas: [
+          'p = m × v   (Momentum, kg·m/s)',
+          'F = m × a = m(v − u) / t   (Newton’s 2nd Law)',
+          'v = u + at  |  s = ut + ½at²  |  v² − u² = 2as',
+        ],
+        workedExample: {
+          title: 'Accelerating a Cricket Ball',
+          problem: 'A constant force acts on a 5 kg object for 2 s, raising its velocity from 3 m/s to 7 m/s. Find the force.',
+          solutionSteps: [
+            'Given: m = 5 kg, u = 3 m/s, v = 7 m/s, t = 2 s.',
+            'Find acceleration: a = (v − u) / t = (7 − 3) / 2 = 2 m/s².',
+            'Apply F = ma: F = 5 × 2 = 10 N.',
+          ],
+          answer: '10 N',
+        },
+        keyTerms: [
+          { term: 'Inertia', definition: 'The tendency of an object to resist any change in its state of rest or uniform straight-line motion.' },
+          { term: 'Momentum', definition: 'The quantity of motion of a moving body, equal to the product of mass and velocity (p = mv).' },
+        ],
+        myth: {
+          myth: 'Action and reaction forces are equal and opposite, so nothing should ever move!',
+          truth: 'They act on TWO DIFFERENT objects. When you push backward on the ground, the ground pushes forward on YOU — so you accelerate forward.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'c9-sci-2',
+    standard: 9,
+    subjectSlug: 'science',
+    chapterNumber: 3,
+    title: 'Atoms and Molecules',
+    bookTitle: 'Science · Class 9 NCERT',
+    summary: 'Study Dalton’s atomic theory, conservation of mass, chemical formulae, ions, and atomic mass.',
+    estimatedMinutes: 10,
+    pageRange: 'pp. 31–42',
+    difficulty: 'Core',
+    tags: ['atoms', 'molecules', 'dalton', 'conservation of mass', 'valency', 'ions', 'formula'],
+    source: 'curated',
+    createdAt: CREATED,
+    sections: [
+      {
+        id: 'c9-sci-2-s1',
+        heading: 'Laws of Chemical Combination & Ions',
+        page: 31,
+        content:
+          'Two foundational laws govern chemical reactions. The Law of Conservation of Mass (Lavoisier) states that mass can neither be created nor destroyed in a chemical reaction: total mass of reactants equals total mass of products. The Law of Constant Proportions (Proust) states that in any pure chemical compound, elements are always present in definite proportions by mass (in water H₂O, hydrogen and oxygen always combine in a 1 : 8 mass ratio). Atoms join into molecules or charged particles called ions — positively charged cations (Na⁺, Ca²⁺) and negatively charged anions (Cl⁻, SO₄²⁻).',
+        keyPoints: [
+          'Total mass of reactants = total mass of products in a chemical reaction.',
+          'Water always contains H : O in a 1 : 8 ratio by mass regardless of source.',
+          'Valency is the combining capacity of an element (used in the criss-cross method for formulae).',
+          '1 atomic mass unit (u) = 1/12th the mass of one Carbon-12 atom.',
+        ],
+        keyTerms: [
+          { term: 'Molecule', definition: 'The smallest particle of an element or compound capable of independent existence.' },
+          { term: 'Ion', definition: 'An atom or group of atoms carrying a net positive (cation) or negative (anion) charge.' },
+          { term: 'Valency', definition: 'The combining power (number of bonds formed) of an element.' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'c9-math-1',
+    standard: 9,
+    subjectSlug: 'mathematics',
+    chapterNumber: 2,
+    title: 'Polynomials & Algebraic Identities',
+    bookTitle: 'Mathematics · Class 9 NCERT',
+    summary: 'Classify polynomials by degree and terms, find zeroes, apply the Factor Theorem, and use standard identities.',
+    estimatedMinutes: 10,
+    pageRange: 'pp. 28–44',
+    difficulty: 'Core',
+    tags: ['polynomials', 'degree', 'zeroes', 'factor theorem', 'identities', 'algebra'],
+    source: 'curated',
+    createdAt: CREATED,
+    sections: [
+      {
+        id: 'c9-math-1-s1',
+        heading: 'Degree, Zeroes & Standard Identities',
+        page: 29,
+        content:
+          'A polynomial in one variable x is an expression of non-negative integer powers of x, such as 3x² − 5x + 2. The highest exponent of x is its degree: degree 1 is linear, degree 2 is quadratic, and degree 3 is cubic. A number c is called a zero (root) of polynomial p(x) if p(c) = 0. By the Factor Theorem, (x − a) is a factor of p(x) if and only if p(a) = 0.',
+        keyPoints: [
+          'Exponents in a polynomial must be whole numbers (0, 1, 2, …) — not negative or fractional.',
+          'Factor Theorem: p(a) = 0 ⇔ (x − a) divides p(x) cleanly.',
+          'Key identities let you expand and factor expressions rapidly.',
+        ],
+        formulas: [
+          '(x + y)² = x² + 2xy + y²',
+          '(x − y)² = x² − 2xy + y²',
+          'x² − y² = (x + y)(x − y)',
+          '(x + a)(x + b) = x² + (a + b)x + ab',
+        ],
+        keyTerms: [
+          { term: 'Degree of a polynomial', definition: 'The highest power of the variable with a non-zero coefficient.' },
+          { term: 'Zero of a polynomial', definition: 'A value c of the variable such that p(c) = 0.' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'c9-soc-1',
+    standard: 9,
+    subjectSlug: 'social-studies',
+    chapterNumber: 1,
+    title: 'The French Revolution',
+    bookTitle: 'India and the Contemporary World · Class 9',
+    summary: 'Trace the storming of the Bastille in 1789, the Three Estates, and how liberty, equality, and fraternity spread.',
+    estimatedMinutes: 10,
+    pageRange: 'pp. 3–18',
+    difficulty: 'Core',
+    tags: ['french revolution', 'bastille', '1789', 'three estates', 'louis xvi', 'liberty', 'equality', 'robespierre'],
+    source: 'curated',
+    createdAt: CREATED,
+    sections: [
+      {
+        id: 'c9-soc-1-s1',
+        heading: 'The Three Estates & Outbreak of 1789',
+        page: 4,
+        content:
+          'In 18th-century France, society was rigidly divided into Three Estates: the First Estate (clergy), the Second Estate (nobility), and the Third Estate (everyone else — peasants, artisans, merchants, and lawyers, roughly 98% of the population). Only the Third Estate paid direct taxes (taille) and church tithes, even as war debts under King Louis XVI and terrible harvests sent bread prices soaring. On 14 July 1789, angry Parisians stormed the Bastille fortress-prison — the spark of the French Revolution. Soon after, the National Assembly adopted the Declaration of the Rights of Man and of the Citizen, proclaiming natural rights to life, liberty, free speech, and equality before the law.',
+        keyPoints: [
+          'Storming of the Bastille on 14 July 1789 symbolized the fall of absolute monarchy.',
+          'Causes: unfair taxation on the Third Estate, subsistence crisis (bread shortage), and Enlightenment ideas (Rousseau, Montesquieu).',
+          'Legacy: abolition of feudal privileges and global inspiration for democratic rights (Liberty, Equality, Fraternity).',
+        ],
+        keyTerms: [
+          { term: 'Subsistence crisis', definition: 'An extreme situation where the basic means of livelihood (such as bread) are endangered.' },
+          { term: 'Estates General', definition: 'A political assembly representing France’s three social estates.' },
+        ],
+      },
+    ],
+  },
+
+  // ===================== CLASS 10 (Demo: Ananya) =====================
+  {
+    id: 'c10-sci-1',
+    standard: 10,
+    subjectSlug: 'science',
+    chapterNumber: 6,
+    title: 'Life Processes: Photosynthesis & Respiration',
+    bookTitle: 'Science · Class 10 NCERT',
+    summary: 'Examine the balanced equation and three events of photosynthesis, plus aerobic vs anaerobic cellular respiration.',
+    estimatedMinutes: 12,
+    pageRange: 'pp. 93–104',
+    difficulty: 'Core',
+    tags: ['life processes', 'photosynthesis', 'respiration', 'atp', 'aerobic', 'anaerobic', 'pyruvate', 'glucose', 'chloroplast', 'stomata', 'nutrition'],
+    source: 'curated',
+    createdAt: CREATED,
+    sections: [
+      {
+        id: 'c10-sci-1-s1',
+        heading: 'Autotrophic Nutrition & Three Events of Photosynthesis',
+        page: 95,
+        content:
+          'Life processes are the maintenance functions essential for sustaining life: nutrition, respiration, transportation, and excretion. In autotrophic nutrition, green plants convert external carbon dioxide and water into carbohydrates (glucose) in the presence of sunlight and chlorophyll inside chloroplasts. Three core events occur during photosynthesis (not necessarily one immediately after another — desert plants take in CO₂ at night!): (1) Absorption of light energy by chlorophyll; (2) Conversion of light energy to chemical energy and splitting of water molecules (photolysis) into hydrogen and oxygen; (3) Reduction of carbon dioxide to carbohydrates (glucose).',
+        keyPoints: [
+          'Balanced equation: 6CO₂ + 12H₂O —(Chlorophyll, Sunlight)→ C₆H₁₂O₆ + 6O₂ + 6H₂O.',
+          'Three events: light absorption, water splitting (photolysis) + energy conversion, CO₂ reduction to carbohydrate.',
+          'Guard cells swell with water to open stomatal pores, and shrink when losing water to close them.',
+          'Unused carbohydrate is stored as starch in plants (and as glycogen in animals).',
+        ],
+        formulas: [
+          '6CO₂ + 12H₂O  —(Sunlight / Chlorophyll)→  C₆H₁₂O₆ + 6O₂ + 6H₂O',
+          'Simplified: 6CO₂ + 6H₂O → C₆H₁₂O₆ + 6O₂',
+        ],
+        diagram: {
+          title: 'Three Core Events of Photosynthesis',
+          layout: 'flow',
+          nodes: [
+            { id: 'e1', label: '1. Light Absorption', sublabel: 'Chlorophyll captures photons', role: 'input' },
+            { id: 'e2', label: '2. Water Splitting', sublabel: 'Light → chemical energy; H₂ + O₂', role: 'core' },
+            { id: 'e3', label: '3. CO₂ Reduction', sublabel: 'H reduces CO₂ → C₆H₁₂O₆', role: 'outcome' },
+            { id: 'st', label: 'Storage & Release', sublabel: 'Starch stored; O₂ exits stomata', role: 'secondary' },
+          ],
+          edges: [
+            { from: 'e1', to: 'e2', label: 'powers' },
+            { from: 'e2', to: 'e3', label: 'supplies H & ATP' },
+            { from: 'e3', to: 'st', label: 'yields' },
+          ],
+          caption: 'In desert plants (CAM), CO₂ is absorbed at night and reduced during the day so stomata stay closed in scorching heat.',
+        },
+        keyTerms: [
+          { term: 'Photolysis', definition: 'Splitting of water molecules into hydrogen and oxygen using trapped light energy.' },
+          { term: 'Reduction', definition: 'Addition of hydrogen (or gain of electrons) — here converting CO₂ into glucose.' },
+        ],
+        myth: {
+          myth: 'The three steps of photosynthesis must happen strictly one right after the other with no pause.',
+          truth: 'Desert plants absorb CO₂ at night to form an intermediate compound, then finish using it with trapped sunlight the next day to conserve water.',
+        },
+      },
+      {
+        id: 'c10-sci-1-s2',
+        heading: 'Breakdown of Glucose: Aerobic vs Anaerobic Respiration',
+        page: 101,
+        content:
+          'Respiration releases biochemical energy from glucose in the form of ATP (adenosine triphosphate, the energy currency of the cell). The universal first step occurs in the cytoplasm: 6-carbon glucose splits into two 3-carbon pyruvate molecules. Next, pyruvate follows one of three pathways depending on oxygen availability: (1) In mitochondria with abundant oxygen (aerobic respiration): pyruvate breaks down completely into CO₂ + water + large energy (~38 ATP). (2) In yeast without oxygen (anaerobic fermentation): ethanol + CO₂ + small energy (2 ATP). (3) In human muscle cells during sudden sprinting with lack of oxygen: lactic acid + small energy — causing muscle cramps!',
+        keyPoints: [
+          'Step 1 (cytoplasm, all cells): Glucose (6C) → Pyruvate (3C) + Energy.',
+          'Aerobic (mitochondria, O₂ present): CO₂ + H₂O + high ATP.',
+          'Anaerobic in yeast (no O₂): Ethanol + CO₂ + 2 ATP (used in baking & brewing).',
+          'Lack of O₂ in muscle cells: Lactic acid (3C) + 2 ATP (causes cramps).',
+        ],
+        formulas: [
+          'Aerobic: C₆H₁₂O₆ + 6O₂ → 6CO₂ + 6H₂O + Energy (~38 ATP)',
+          'Yeast (anaerobic): Pyruvate → Ethanol + CO₂ + Energy',
+          'Muscle (low O₂): Pyruvate → Lactic acid + Energy',
+        ],
+        keyTerms: [
+          { term: 'ATP', definition: 'Adenosine triphosphate — the energy currency molecule powering cellular reactions.' },
+          { term: 'Pyruvate', definition: 'A 3-carbon molecule produced when glucose breaks down in the cytoplasm.' },
+        ],
+        analogyHint: 'Think of glucose as a ₹500 note and ATP as ₹10 coins: your cellular vending machines only accept small ATP coins to run muscle contraction and protein synthesis.',
+      },
+    ],
+  },
+  {
+    id: 'c10-sci-2',
+    standard: 10,
+    subjectSlug: 'science',
+    chapterNumber: 12,
+    title: 'Electricity: Ohm’s Law & Circuits',
+    bookTitle: 'Science · Class 10 NCERT',
+    summary: 'Master current, potential difference, Ohm’s Law (V = IR), series vs parallel resistors, and electric power.',
+    estimatedMinutes: 13,
+    pageRange: 'pp. 199–218',
+    difficulty: 'Deep Dive',
+    tags: ['electricity', 'ohms law', 'voltage', 'current', 'resistance', 'series', 'parallel', 'power', 'joule', 'circuit', 'ampere', 'volt', 'ohm'],
+    source: 'curated',
+    createdAt: CREATED,
+    sections: [
+      {
+        id: 'c10-sci-2-s1',
+        heading: 'Current, Potential Difference & Ohm’s Law',
+        page: 200,
+        content:
+          'Electric current (I) is the rate of flow of electric charge through a conductor’s cross-section: I = Q / t (measured in Amperes, A; 1 A = 1 C/s; measured by an ammeter connected in series). Potential difference (V) between two points is the work done in moving a unit positive charge from one point to the other: V = W / Q (measured in Volts, V; measured by a voltmeter in parallel). Georg Simon Ohm discovered that at constant temperature, the potential difference across a metallic conductor is directly proportional to the current flowing through it: V = IR, where R is resistance (in Ohms, Ω). Resistance obeys R = ρ (l / A): it rises with length l, falls with cross-sectional area A, and depends on material resistivity ρ.',
+        keyPoints: [
+          'I = Q / t (Ampere); V = W / Q (Volt); Ohm’s Law: V = IR (at constant temperature).',
+          'V–I graph of an ohmic conductor is a straight line passing through the origin; slope = R.',
+          'Ammeter is always in series (low resistance); voltmeter is always in parallel (high resistance).',
+          'Resistivity ρ depends strictly on material and temperature — NOT on wire length or thickness.',
+        ],
+        formulas: [
+          'I = Q / t   |   V = W / Q',
+          'V = I × R   (Ohm’s Law)',
+          'R = ρ × (l / A)',
+          'R_series = R₁ + R₂ + R₃   |   1/R_parallel = 1/R₁ + 1/R₂ + 1/R₃',
+          'P = VI = I²R = V²/R   |   H = I²Rt (Joule’s Law)',
+        ],
+        workedExample: {
+          title: 'Two Resistors in Parallel with a Battery',
+          problem: 'Two resistors of 6 Ω and 3 Ω are connected in parallel across a 12 V battery. Find the total resistance and total current.',
+          solutionSteps: [
+            'Use the parallel formula: 1/R_p = 1/6 + 1/3 = 1/6 + 2/6 = 3/6 = 1/2.',
+            'Invert to get R_p = 2 Ω (always smaller than the smallest individual resistor!).',
+            'Apply Ohm’s Law: I = V / R_p = 12 / 2 = 6 A.',
+          ],
+          answer: 'R_p = 2 Ω, Total current I = 6 A',
+        },
+        keyTerms: [
+          { term: 'Ohm’s Law', definition: 'At constant temperature, V = IR: voltage across a conductor is proportional to current.' },
+          { term: 'Resistance (R)', definition: 'Property of a conductor that opposes the flow of charge, measured in Ohms (Ω).' },
+          { term: 'Resistivity (ρ)', definition: 'Intrinsic resistance of a unit cube of material (Ω·m); depends only on nature of material and temperature.' },
+        ],
+        analogyHint: 'Picture water flowing through a garden pipe: Voltage (V) is the water pump pressure, Current (I) is how much water flows per second, and Resistance (R) is how narrow or kinked the pipe is!',
+        storySeed: { character: 'Volt the energetic electron courier', setting: 'a glowing copper circuit wired to a 12-volt battery' },
+      },
+    ],
+  },
+  {
+    id: 'c10-sci-3',
+    standard: 10,
+    subjectSlug: 'science',
+    chapterNumber: 10,
+    title: 'Light: Reflection & Refraction',
+    bookTitle: 'Science · Class 10 NCERT',
+    summary: 'Apply spherical mirror and lens formulae, sign conventions, Snell’s law, refractive index, and lens power.',
+    estimatedMinutes: 12,
+    pageRange: 'pp. 160–183',
+    difficulty: 'Deep Dive',
+    tags: ['light', 'reflection', 'refraction', 'concave', 'convex', 'mirror', 'lens', 'snell', 'refractive index', 'focal length'],
+    source: 'curated',
+    createdAt: CREATED,
+    sections: [
+      {
+        id: 'c10-sci-3-s1',
+        heading: 'Mirror Formula, Snell’s Law & Lenses',
+        page: 168,
+        content:
+          'Spherical mirrors follow the mirror formula 1/v + 1/u = 1/f, where u is object distance (always negative in New Cartesian convention), v is image distance, and f = R/2 is focal length (negative for concave, positive for convex). Concave mirrors converge light (used in shaving mirrors, torches, and dentists’ mirrors); convex mirrors always form diminished, upright, virtual images with a wide field of view (ideal as rear-view mirrors). When light passes obliquely from one transparent medium to another, its speed changes and it bends — refraction. By Snell’s Law, sin i / sin r = n₂₁ (constant). Refractive index n = c / v. For thin lenses, 1/v − 1/u = 1/f, and power P = 1 / f (in metres), measured in dioptres (D).',
+        keyPoints: [
+          'Mirror formula: 1/v + 1/u = 1/f; magnification m = h′/h = −v/u.',
+          'Lens formula: 1/v − 1/u = 1/f; magnification m = +v/u.',
+          'Light bends toward the normal when entering a denser medium (slower speed).',
+          'Power of a lens P = 1/f (f in m): convex lens has +D, concave lens has −D.',
+        ],
+        formulas: [
+          '1/v + 1/u = 1/f  (Mirror)   |   1/v − 1/u = 1/f  (Lens)',
+          'n = c / v   |   sin i / sin r = n₂ / n₁  (Snell’s Law)',
+          'P = 1 / f  (Dioptre, f in metres)',
+        ],
+        keyTerms: [
+          { term: 'Refraction', definition: 'Bending of light when it travels obliquely across the boundary between two optical media.' },
+          { term: 'Refractive index', definition: 'Ratio of the speed of light in vacuum (c) to its speed in the given medium (v).' },
+          { term: 'Dioptre (D)', definition: 'SI unit of lens power; 1 D is the power of a lens with focal length 1 metre.' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'c10-math-1',
+    standard: 10,
+    subjectSlug: 'mathematics',
+    chapterNumber: 4,
+    title: 'Quadratic Equations',
+    bookTitle: 'Mathematics · Class 10 NCERT',
+    summary: 'Solve ax² + bx + c = 0 by factoring or the quadratic formula, and classify roots using the discriminant.',
+    estimatedMinutes: 10,
+    pageRange: 'pp. 70–89',
+    difficulty: 'Core',
+    tags: ['quadratic', 'discriminant', 'roots', 'factorisation', 'algebra', 'parabola'],
+    source: 'curated',
+    createdAt: CREATED,
+    sections: [
+      {
+        id: 'c10-math-1-s1',
+        heading: 'Quadratic Formula & Nature of Roots',
+        page: 78,
+        content:
+          'A quadratic equation has the standard form ax² + bx + c = 0, where a, b, c are real numbers and a ≠ 0. Every quadratic equation can be solved using the quadratic formula (first discovered by Indian mathematician Sridharacharya): x = [−b ± √(b² − 4ac)] / (2a). The expression D = b² − 4ac inside the square root is the discriminant — it immediately predicts the nature of the roots without solving the whole equation: if D > 0, two distinct real roots; if D = 0, two equal real roots (x = −b / 2a); if D < 0, no real roots.',
+        keyPoints: [
+          'Standard form: ax² + bx + c = 0 with a ≠ 0.',
+          'D = b² − 4ac: D > 0 → 2 distinct real roots; D = 0 → 2 equal real roots; D < 0 → no real roots.',
+          'Also check splitting the middle term first when numbers factor neatly.',
+        ],
+        formulas: [
+          'ax² + bx + c = 0   (a ≠ 0)',
+          'x = (−b ± √(b² − 4ac)) / (2a)',
+          'Discriminant D = b² − 4ac',
+        ],
+        workedExample: {
+          title: 'Solving via Quadratic Formula',
+          problem: 'Solve 2x² − 7x + 3 = 0.',
+          solutionSteps: [
+            'Identify coefficients: a = 2, b = −7, c = 3.',
+            'Compute discriminant: D = (−7)² − 4(2)(3) = 49 − 24 = 25 > 0 (two distinct real roots).',
+            'Substitute: x = (7 ± √25) / (2 × 2) = (7 ± 5) / 4.',
+            'Thus x = 12/4 = 3 or x = 2/4 = 1/2.',
+          ],
+          answer: 'x = 3 or x = 1/2',
+        },
+        keyTerms: [
+          { term: 'Discriminant', definition: 'The value D = b² − 4ac that determines how many real roots a quadratic equation has.' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'c10-math-2',
+    standard: 10,
+    subjectSlug: 'mathematics',
+    chapterNumber: 8,
+    title: 'Introduction to Trigonometry',
+    bookTitle: 'Mathematics · Class 10 NCERT',
+    summary: 'Relate angles to side ratios in right triangles with sin, cos, tan, standard values, and core identities.',
+    estimatedMinutes: 11,
+    pageRange: 'pp. 173–194',
+    difficulty: 'Core',
+    tags: ['trigonometry', 'sin', 'cos', 'tan', 'sine', 'cosine', 'tangent', 'right triangle', 'identities'],
+    source: 'curated',
+    createdAt: CREATED,
+    sections: [
+      {
+        id: 'c10-math-2-s1',
+        heading: 'Trigonometric Ratios & Fundamental Identities',
+        page: 175,
+        content:
+          'Trigonometry measures triangles (Greek: tri = three, gon = sides, metron = measure). For an acute angle θ in a right-angled triangle, label the side across from θ as Opposite (Perpendicular, P), the side touching θ as Adjacent (Base, B), and the longest side as Hypotenuse (H). Then sin θ = P/H, cos θ = B/H, and tan θ = P/B = sin θ / cos θ. Their reciprocals are cosec θ = 1/sin θ, sec θ = 1/cos θ, and cot θ = 1/tan θ. Remember the classic mnemonic SOH-CAH-TOA! Standard angles (0°, 30°, 45°, 60°, 90°) yield sin values √0/2, √1/2, √2/2, √3/2, √4/2 (and cos runs in reverse).',
+        keyPoints: [
+          'SOH-CAH-TOA: sin = Opp/Hyp, cos = Adj/Hyp, tan = Opp/Adj.',
+          'tan θ = sin θ / cos θ.',
+          'sin²θ + cos²θ = 1 (direct consequence of Pythagoras Theorem divided by H²!).',
+          'For acute θ, sin θ and cos θ never exceed 1 because H is always the longest side.',
+        ],
+        formulas: [
+          'sin θ = P/H   |   cos θ = B/H   |   tan θ = P/B',
+          'sin²θ + cos²θ = 1',
+          '1 + tan²θ = sec²θ   |   1 + cot²θ = cosec²θ',
+        ],
+        workedExample: {
+          title: 'Finding All Ratios from sin A',
+          problem: 'If sin A = 3/5 in a right triangle, find cos A and tan A.',
+          solutionSteps: [
+            'Let Opposite P = 3k and Hypotenuse H = 5k.',
+            'By Pythagoras Theorem: B = √((5k)² − (3k)²) = √(16k²) = 4k.',
+            'Therefore cos A = B/H = 4/5 and tan A = P/B = 3/4.',
+          ],
+          answer: 'cos A = 4/5, tan A = 3/4',
+        },
+        keyTerms: [
+          { term: 'SOH-CAH-TOA', definition: 'Memory aid: Sine = Opp/Hyp, Cosine = Adj/Hyp, Tangent = Opp/Adj.' },
+          { term: 'Trigonometric identity', definition: 'An equation involving trig ratios that holds true for all valid values of the angle.' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'c10-soc-1',
+    standard: 10,
+    subjectSlug: 'social-studies',
+    chapterNumber: 2,
+    title: 'Nationalism in India',
+    bookTitle: 'India and the Contemporary World II · Class 10',
+    summary: 'Follow India’s freedom struggle from Satyagraha and Non-Cooperation to the Dandi Salt March and Civil Disobedience.',
+    estimatedMinutes: 11,
+    pageRange: 'pp. 29–46',
+    difficulty: 'Core',
+    tags: ['nationalism', 'gandhi', 'satyagraha', 'non-cooperation', 'dandi march', 'salt', 'civil disobedience', 'jallianwala bagh', 'history'],
+    source: 'curated',
+    createdAt: CREATED,
+    sections: [
+      {
+        id: 'c10-soc-1-s1',
+        heading: 'Satyagraha, Non-Cooperation & the Salt March',
+        page: 31,
+        content:
+          'Mahatma Gandhi returned to India in 1915 with a powerful philosophy: Satyagraha — literally "holding firmly to truth" — urging non-violent resistance to injustice by appealing to the oppressor’s conscience. After early victories in Champaran (1917), Kheda (1917), and Ahmedabad (1918), the oppressive Rowlatt Act and the tragic Jallianwala Bagh massacre (13 April 1919) galvanized the nation. Gandhi launched the Non-Cooperation–Khilafat Movement (1921), encouraging boycott of foreign cloth, British schools, and courts (later suspended after Chauri Chaura in 1922). A decade later, on 12 March 1930, Gandhi began the 240-mile Dandi Salt March with 78 volunteers to break the British salt tax — a brilliant unifying symbol because rich and poor alike used salt daily — launching the Civil Disobedience Movement.',
+        keyPoints: [
+          'Satyagraha emphasized truth and non-violence (ahimsa), NOT passive weakness.',
+          'Non-Cooperation (1921): refused to cooperate with British rule; Civil Disobedience (1930): actively broke unjust colonial laws like the salt tax.',
+          'Salt was chosen as an everyday essential uniting diverse regions and classes.',
+          'Lahore Congress (Dec 1929) declared Purna Swaraj (complete independence).',
+        ],
+        keyTerms: [
+          { term: 'Satyagraha', definition: 'Gandhi’s method of non-violent mass resistance rooted in the moral power of truth.' },
+          { term: 'Purna Swaraj', definition: 'Complete independence from British rule, adopted at the Lahore Congress session of 1929.' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'c10-eng-1',
+    standard: 10,
+    subjectSlug: 'english',
+    chapterNumber: 1,
+    title: 'Analytical Reading & Persuasive Rhetoric',
+    bookTitle: 'First Flight · Class 10 English',
+    summary: 'Analyze author tone, theme, irony, and persuasive appeals (ethos, pathos, logos) in exam passages.',
+    estimatedMinutes: 8,
+    pageRange: 'pp. 12–19',
+    difficulty: 'Core',
+    tags: ['irony', 'rhetoric', 'ethos', 'pathos', 'logos', 'tone', 'theme', 'comprehension'],
+    source: 'curated',
+    createdAt: CREATED,
+    sections: [
+      {
+        id: 'c10-eng-1-s1',
+        heading: 'Irony, Tone & Aristotle’s Three Appeals',
+        page: 12,
+        content:
+          'Strong analytical reading distinguishes what a text says (plot/facts) from what it means (theme/purpose) and how the author feels (tone — e.g., reflective, ironic, urgent). Irony creates a sharp contrast between expectation and reality: situational irony (a fire station burns down), verbal irony (saying "lovely weather" in a storm), and dramatic irony (the reader knows something the character does not — like Lencho blaming the very post office workers who sent him money!). In persuasive writing, authors balance ethos (credibility/trust), pathos (emotional resonance), and logos (logic, data, and evidence).',
+        keyPoints: [
+          'Theme is the universal insight; tone is the writer’s attitude; mood is the reader’s feeling.',
+          'Three types of irony: situational, verbal, and dramatic.',
+          'Ethos = trust/authority; Pathos = emotion; Logos = logic & evidence.',
+        ],
+        keyTerms: [
+          { term: 'Dramatic irony', definition: 'When the audience knows a crucial truth that a character in the story does not.' },
+          { term: 'Logos', definition: 'A persuasive appeal built on logical reasoning, facts, and verifiable evidence.' },
+        ],
+      },
+    ],
+  },
+];
