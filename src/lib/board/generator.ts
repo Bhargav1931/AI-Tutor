@@ -359,13 +359,13 @@ async function tryCloudBoardEnrichment(
   const { keys, preferredModel, topic, standard, retrieval, layoutHint } = params;
   if (preferredModel === 'local-rag') return fallback;
 
-  const ollamaUrl = getOllamaBaseUrl();
+  const ollamaUrl = keys?.ollamaBaseUrl || getOllamaBaseUrl();
   const ollamaModel =
     preferredModel === 'ollama-llama3.2'
       ? 'llama3.2:3b'
       : preferredModel === 'ollama-qwen2.5'
         ? 'qwen2.5:3b'
-        : getOllamaChatModel();
+        : keys?.ollamaChatModel || getOllamaChatModel();
   const hasGemini = Boolean(keys?.gemini);
   const hasOpenAI = Boolean(keys?.openai);
   const hasAnthropic = Boolean(keys?.anthropic);

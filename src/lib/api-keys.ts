@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { cookies } from 'next/headers';
 import type { NextResponse } from 'next/server';
-import { getSessionSecret } from './env';
+import { getOllamaBaseUrl, getOllamaChatModel, getSessionSecret, normalizeOllamaBaseUrl } from './env';
 
 export const KEYS_COOKIE_NAME = 'bookspark_ai_keys';
 
@@ -11,6 +11,8 @@ export interface ResolvedApiKeys {
   anthropic?: string;
   openrouter?: string;
   openrouterModel?: string;
+  ollamaBaseUrl?: string;
+  ollamaChatModel?: string;
 }
 
 export type CloudProviderKey = 'gemini' | 'openai' | 'anthropic' | 'openrouter';
@@ -69,6 +71,8 @@ export async function getSessionApiKeys(req?: Request): Promise<ResolvedApiKeys>
   const hOpenai = req.headers.get('x-bs-key-openai')?.trim();
   const hAnthropic = req.headers.get('x-bs-key-anthropic')?.trim();
   const hOpenrouter = req.headers.get('x-bs-key-openrouter')?.trim();
+  const hOllamaUrl = normalizeOllamaBaseUrl(req.headers.get('x-bs-ollama-url'));
+  const hOllamaModel = req.headers.get('x-bs-ollama-model')?.trim();
 
   return {
     gemini: hGemini || fromCookie.gemini,
@@ -76,6 +80,8 @@ export async function getSessionApiKeys(req?: Request): Promise<ResolvedApiKeys>
     anthropic: hAnthropic || fromCookie.anthropic,
     openrouter: hOpenrouter || fromCookie.openrouter,
     openrouterModel: fromCookie.openrouterModel,
+    ollamaBaseUrl: hOllamaUrl || normalizeOllamaBaseUrl(fromCookie.ollamaBaseUrl),
+    ollamaChatModel: hOllamaModel || fromCookie.ollamaChatModel?.trim() || undefined,
   };
 }
 
@@ -88,6 +94,8 @@ export async function resolveApiKeys(req?: Request): Promise<{
   const envOpenai = process.env.OPENAI_API_KEY?.trim();
   const envAnthropic = process.env.ANTHROPIC_API_KEY?.trim();
   const envOpenrouter = process.env.OPENROUTER_API_KEY?.trim();
+  const envOllamaUrl = getOllamaBaseUrl();
+  const envOllamaModel = getOllamaChatModel();
 
   const keys: ResolvedApiKeys = {
     gemini: session.gemini || envGemini || undefined,
@@ -98,6 +106,8 @@ export async function resolveApiKeys(req?: Request): Promise<{
       session.openrouterModel ||
       process.env.OPENROUTER_MODEL?.trim() ||
       'google/gemini-2.0-flash-001',
+    ollamaBaseUrl: normalizeOllamaBaseUrl(session.ollamaBaseUrl) || envOllamaUrl,
+    ollamaChatModel: session.ollamaChatModel || envOllamaModel,
   };
 
   const sources: Record<CloudProviderKey, 'env' | 'session' | 'none'> = {
@@ -115,7 +125,14 @@ export function setSessionApiKeysCookie(
   keys: ResolvedApiKeys,
   isHttps: boolean
 ): void {
-  const hasAny = Boolean(keys.gemini || keys.openai || keys.anthropic || keys.openrouter);
+  const hasAny = Boolean(
+    keys.gemini ||
+      keys.openai ||
+      keys.anthropic ||
+      keys.openrouter ||
+      keys.ollamaBaseUrl ||
+      keys.ollamaChatModel
+  );
   res.cookies.set({
     name: KEYS_COOKIE_NAME,
     value: hasAny ? encryptKeys(keys) : '',

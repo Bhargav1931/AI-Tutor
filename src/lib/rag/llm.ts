@@ -164,8 +164,8 @@ function buildProviderCandidates(
   if (requested === 'local-rag') return { candidates: [] };
 
   const orModel = keys.openrouterModel || 'google/gemini-2.0-flash-001';
-  const ollamaUrl = getOllamaBaseUrl();
-  const ollamaDefault = getOllamaChatModel();
+  const ollamaUrl = keys.ollamaBaseUrl || getOllamaBaseUrl();
+  const ollamaDefault = keys.ollamaChatModel || getOllamaChatModel();
   const all: Record<Exclude<ModelSelectionId, 'auto' | 'local-rag'>, CandidateTarget | null> = {
     'gemini-2.5-flash': keys.gemini
       ? { provider: 'gemini', apiModel: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', apiKey: keys.gemini }
@@ -820,9 +820,12 @@ export interface OllamaStatus {
   error?: string;
 }
 
-export async function probeOllama(customBaseUrl?: string): Promise<OllamaStatus> {
+export async function probeOllama(
+  customBaseUrl?: string,
+  customChatModel?: string
+): Promise<OllamaStatus> {
   const baseUrl = (customBaseUrl?.trim() || getOllamaBaseUrl() || '').replace(/\/+$/, '');
-  const chatModel = getOllamaChatModel();
+  const chatModel = customChatModel?.trim() || getOllamaChatModel();
   const embedModel = getOllamaEmbedModel();
   if (!baseUrl) {
     return {
@@ -972,10 +975,19 @@ export async function generateTutorAnswer(input: {
     }
   }
 
+  const onlyOllamaFailedInAuto =
+    (!input.modelSelection || input.modelSelection === 'auto') &&
+    candidates.length > 0 &&
+    candidates.every((c) => c.provider === 'ollama');
+
+  if (onlyOllamaFailedInAuto) {
+    return fallback;
+  }
+
   return {
     ...fallback,
     mediaNote: [
-      `Could not reach ${failedLabels.join(', ')} (check your API key or network). Answered directly from your textbooks instead.`,
+      `Could not reach ${failedLabels.join(', ')} (check connection or settings). Answered directly from your textbooks instead.`,
       fallback.mediaNote,
     ]
       .filter(Boolean)

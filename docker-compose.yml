@@ -28,11 +28,9 @@ services:
       NODE_ENV: production
       HOSTNAME: 0.0.0.0
       PORT: 3000
+      # Always route inside Docker to the sibling `ollama` container (overrides 127.0.0.1 in .env.local).
+      # OLLAMA_CHAT_MODEL, OLLAMA_EMBED_MODEL, EMBEDDING_PROVIDER, and SUPABASE_* come from .env.local.
       OLLAMA_BASE_URL: http://ollama:11434
-      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-llama3.2:3b}
-      OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-all-minilm}
-      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-auto}
-      SUPABASE_TIMEOUT_MS: ${SUPABASE_TIMEOUT_MS:-8000}
     volumes:
       - bookspark_data:/app/.data
     depends_on:
@@ -83,16 +81,17 @@ services:
     depends_on:
       ollama:
         condition: service_healthy
+    env_file:
+      - path: .env.local
+        required: false
     environment:
       OLLAMA_HOST: http://ollama:11434
-      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-llama3.2:3b}
-      OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-all-minilm}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - >
         set -e;
-        for m in "$OLLAMA_EMBED_MODEL" "$OLLAMA_CHAT_MODEL"; do
-          if ollama list | awk 'NR>1{print $1}' | grep -Eq "^$${m}(:latest)?$$"; then
+        for m in "$${OLLAMA_EMBED_MODEL:-all-minilm}" "$${OLLAMA_CHAT_MODEL:-llama3.2:3b}"; do
+          if ollama list | awk 'NR>1{print $$1}' | grep -Eq "^$${m}(:latest)?$$"; then
             echo "Model already cached: $$m";
           else
             echo "Pulling open-source model: $$m ...";

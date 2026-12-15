@@ -15,7 +15,13 @@ import type {
   UserRole,
 } from '@/types';
 import { CURATED_CHAPTERS } from '@/data/textbooks';
-import { getSupabaseTimeoutMs, isSupabaseServiceConfigured, isVercelRuntime } from './env';
+import {
+  getSupabaseServiceRoleKey,
+  getSupabaseTimeoutMs,
+  getSupabaseUrl,
+  isSupabaseServiceConfigured,
+  isVercelRuntime,
+} from './env';
 import {
   classifySupabaseError,
   getSupabaseConnectivity,
@@ -34,7 +40,8 @@ const DB_PATH = path.join(DATA_DIR, 'aitutor.json');
 export const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 
 let writeQueue: Promise<unknown> = Promise.resolve();
-let supabaseAdmin: SupabaseClient | null | undefined;
+let supabaseAdmin: SupabaseClient | null = null;
+let supabaseAdminCacheKey = '';
 let supabaseSeededCheckDone = false;
 let cachedLocalDb: DatabaseSchema | null = null;
 let cachedLocalDbMtimeMs = 0;
@@ -64,7 +71,10 @@ function extractErrorReason(err: unknown): string {
 
 function getSupabaseAdmin(): SupabaseClient | null {
   if (!isSupabaseServiceConfigured() || !shouldAttemptSupabase()) return null;
-  if (supabaseAdmin === undefined) {
+  const url = getSupabaseUrl()!;
+  const key = getSupabaseServiceRoleKey()!;
+  const cacheKey = `${url}|${key}`;
+  if (!supabaseAdmin || supabaseAdminCacheKey !== cacheKey) {
     const timedFetch: typeof fetch = async (input, init) => {
       if (!shouldAttemptSupabase()) {
         throw new DOMException('Supabase unreachable', 'AbortError');
@@ -82,14 +92,11 @@ function getSupabaseAdmin(): SupabaseClient | null {
         throw new DOMException(reason, 'AbortError');
       }
     };
-    supabaseAdmin = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!.trim(),
-      process.env.SUPABASE_SERVICE_ROLE_KEY!.trim(),
-      {
-        auth: { persistSession: false, autoRefreshToken: false },
-        global: { fetch: timedFetch },
-      }
-    );
+    supabaseAdmin = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: timedFetch },
+    });
+    supabaseAdminCacheKey = cacheKey;
   }
   return supabaseAdmin;
 }
@@ -613,6 +620,9 @@ export async function probeSupabaseConnection(force = false): Promise<{
     if (kind === 'schema') {
       return 'Required tables are missing. Apply supabase/migrations/001_init.sql and 002_ncert_vector_db.sql in the SQL Editor.';
     }
+    if (kind === 'maintenance') {
+      return 'Supabase returned HTTP 502/503/504 (temporary maintenance or paused project waking up). Auto-retrying shortly.';
+    }
     if (kind === 'timeout') {
       return 'Connection timed out. A paused Supabase free-tier project may need waking in the dashboard, or increase SUPABASE_TIMEOUT_MS.';
     }
@@ -644,11 +654,11 @@ export async function probeSupabaseConnection(force = false): Promise<{
   }
 
   try {
-    const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!.trim().replace(/\/+$/, '');
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY!.trim();
+    const baseUrl = getSupabaseUrl()!;
+    const key = getSupabaseServiceRoleKey()!;
     const res = await fetch(`${baseUrl}/rest/v1/students?select=id&limit=1`, {
-      method: 'HEAD',
-      headers: { apikey: key, Authorization: `Bearer ${key}` },
+      method: 'GET',
+      headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json' },
       signal: AbortSignal.timeout(Math.max(8000, getSupabaseTimeoutMs())),
       cache: 'no-store',
     });
@@ -662,13 +672,26 @@ export async function probeSupabaseConnection(force = false): Promise<{
         lastCheckedAt: updated.lastCheckedAt,
       };
     }
-    const kind = classifySupabaseError(undefined, res.status);
+    let detail = '';
+    try {
+      const bodyText = await res.text();
+      if (bodyText) {
+        const parsed = JSON.parse(bodyText) as { message?: string; error?: string; code?: string };
+        detail = parsed.message || parsed.error || parsed.code || '';
+      }
+    } catch {
+      // ignore non-JSON body
+    }
+    const kind = classifySupabaseError(detail, res.status);
+    const suffix = detail ? ` — ${detail.slice(0, 120)}` : '';
     const reason =
       res.status === 401 || res.status === 403
-        ? `Invalid API key (HTTP ${res.status})`
+        ? `Invalid API key (HTTP ${res.status})${suffix}`
         : res.status === 404
-          ? `Missing students table (HTTP 404)`
-          : `HTTP ${res.status}`;
+          ? `Missing students table (HTTP 404)${suffix}`
+          : res.status === 503 || res.status === 502 || res.status === 504
+            ? `Supabase temporarily unavailable (HTTP ${res.status})${suffix}`
+            : `HTTP ${res.status}${suffix}`;
     markSupabaseOffline(reason, kind);
     const updated = getSupabaseConnectivity();
     return {

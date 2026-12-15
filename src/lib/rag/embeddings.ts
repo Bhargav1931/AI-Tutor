@@ -1,5 +1,11 @@
 import { tokenize } from './chunker';
-import { getOllamaBaseUrl, getOllamaEmbedModel, isSupabaseServiceConfigured } from '@/lib/env';
+import {
+  getOllamaBaseUrl,
+  getOllamaEmbedModel,
+  getSupabaseServiceRoleKey,
+  getSupabaseUrl,
+  isSupabaseServiceConfigured,
+} from '@/lib/env';
 import { shouldAttemptSupabase } from '@/lib/supabase-status';
 
 export const EMBEDDING_DIM = 384;
@@ -104,8 +110,8 @@ export function cosineSimilarity(a: Float32Array | number[], b: Float32Array | n
 
 async function embedViaSupabaseEdge(inputs: string[]): Promise<number[][] | null> {
   if (!isSupabaseServiceConfigured() || !shouldAttemptSupabase()) return null;
-  const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!.trim().replace(/\/+$/, '');
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY!.trim();
+  const baseUrl = getSupabaseUrl()!;
+  const key = getSupabaseServiceRoleKey()!;
   try {
     const res = await fetch(`${baseUrl}/functions/v1/embed`, {
       method: 'POST',
