@@ -134,7 +134,7 @@ export function QuizWidget({
                   ? 'Spotless! You nailed every concept in this passage.'
                   : score >= Math.ceil(questions.length / 2)
                     ? 'Solid progress — review the highlighted rationale above.'
-                    : 'Great practice! Try flipping to Story Mode or Flashcards, then retry.'}
+                    : 'Great practice! Review the explanation or Flashcards, then retry.'}
               </p>
             </div>
           </div>

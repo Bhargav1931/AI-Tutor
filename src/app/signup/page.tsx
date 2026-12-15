@@ -7,9 +7,9 @@ import { SignupForm } from '@/components/auth/SignupForm';
 
 const PERKS = [
   'Subject-wise textbook shelf tailored to Class 1–12',
-  'Upload your own PDF, TXT, or Markdown chapters for instant RAG indexing',
-  'Ask in text, image, video (with keyframe extraction), or voice',
-  'Flip any answer into Story, Steps, Diagram, Flashcards, Quiz, or Analogy',
+  'Upload your own PDF, TXT, or Markdown chapters, or import a URL',
+  'Ask in text, image, video, or voice with page citations',
+  'Switch any answer between Explain, Steps, Diagram, Flashcards, and Quiz',
 ];
 
 export default async function SignupPage() {

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getRequestUser } from '@/lib/auth';
 import { resolveApiKeys } from '@/lib/api-keys';
 import { MODEL_SELECTION_IDS } from '@/lib/models';
+import { normalizeAnswerMode } from '@/lib/standards';
 import { getAllChaptersForUser, getConversation, saveConversation } from '@/lib/store';
 import { retrieveChunks } from '@/lib/rag/retriever';
 import { generateTutorAnswer } from '@/lib/rag/llm';
@@ -27,7 +28,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Invalid transform request.' }, { status: 400 });
     }
 
-    const { conversationId, messageId, mode, standardOverride, model } = parsed.data;
+    const { conversationId, messageId, standardOverride, model } = parsed.data;
+    const mode = normalizeAnswerMode(parsed.data.mode);
     const conversation = await getConversation(user.id, conversationId);
     if (!conversation) return NextResponse.json({ error: 'Chat not found.' }, { status: 404 });
 

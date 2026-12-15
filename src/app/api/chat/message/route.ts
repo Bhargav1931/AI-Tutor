@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { getRequestUser } from '@/lib/auth';
 import { resolveApiKeys } from '@/lib/api-keys';
 import { MODEL_SELECTION_IDS } from '@/lib/models';
+import { normalizeAnswerMode } from '@/lib/standards';
 import {
   createConversation,
   getAllChaptersForUser,
@@ -92,7 +93,7 @@ export async function POST(req: Request) {
     const {
       conversationId,
       content,
-      mode,
+      mode: rawMode,
       model,
       subjectSlug,
       chapterId,
@@ -100,6 +101,7 @@ export async function POST(req: Request) {
       standardOverride,
       attachments: rawAttachments,
     } = parsed.data;
+    const mode = normalizeAnswerMode(rawMode);
 
     const trimmedContent = content.trim();
     if (!trimmedContent && rawAttachments.length === 0) {

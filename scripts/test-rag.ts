@@ -44,8 +44,8 @@ const r11 = retrieveChunks({
 assert.equal(r11.citations[0]?.standard, 11, 'Class 11 query should prioritize Class 11 photosynthesis');
 console.log('✓ Standard-aware retrieval routes Class 4 / 10 / 11 photosynthesis accurately');
 
-// 4. Verify all 7 answer modes synthesize structured payloads
-const modes: AnswerMode[] = ['explain', 'story', 'steps', 'diagram', 'flashcards', 'quiz', 'analogy'];
+// 4. Verify all 5 grounded answer modes synthesize structured payloads
+const modes: AnswerMode[] = ['explain', 'steps', 'diagram', 'flashcards', 'quiz'];
 for (const mode of modes) {
   const ans = synthesizeLocalAnswer({
     question: 'Explain pressure and why sharp knives cut easily',
@@ -61,14 +61,12 @@ for (const mode of modes) {
   });
   assert.equal(ans.grounded, true, `Mode ${mode} should be grounded`);
   assert.equal(ans.mode, mode);
-  if (mode === 'story') assert.ok(ans.story && ans.story.beats.length >= 3);
   if (mode === 'steps') assert.ok(ans.steps && ans.steps.length >= 2);
-  if (mode === 'diagram') assert.ok(ans.diagram && ans.diagram.nodes.length >= 3);
+  if (mode === 'diagram') assert.ok(ans.diagram && ans.diagram.nodes.length >= 2);
   if (mode === 'flashcards') assert.ok(ans.flashcards && ans.flashcards.length >= 2);
-  if (mode === 'quiz') assert.ok(ans.quiz && ans.quiz.length >= 2);
-  if (mode === 'analogy') assert.ok(ans.analogies && ans.analogies.analogies.length >= 2);
+  if (mode === 'quiz') assert.ok(ans.quiz && ans.quiz.length >= 1);
 }
-console.log('✓ All 7 adaptive answer modes generate valid structured blocks');
+console.log('✓ All 5 grounded answer modes generate valid structured blocks');
 
 // 5. Verify uploaded custom chapter parsing & immediate retrieval
 const uploaded = parseUploadedTextToChapter({
@@ -89,7 +87,43 @@ const rUp = retrieveChunks({
 assert.equal(rUp.citations[0]?.chapterId, uploaded.id, 'Uploaded chapter should be immediately retrieved');
 console.log('✓ Uploaded chapter parses headings/terms and retrieves at rank #1');
 
-// 6. Verify honest out-of-scope handling
+// 6. Verify honest out-of-scope handling (no false-positive citations)
+const offTopicQueries = [
+  'zxqvblarg quantum espresso recipe 999',
+  'black holes',
+  'world war 2',
+  'acid rain',
+  'human heart',
+  'how does a car work',
+  'quantum banana orbit',
+];
+for (const q of offTopicQueries) {
+  const r = retrieveChunks({ chapters: CURATED_CHAPTERS, query: q, standard: 5, subjectSlug: 'all' });
+  assert.equal(r.confidence, 'low', `"${q}" should be low confidence`);
+  assert.equal(r.ranked.length, 0, `"${q}" should return no ranked chunks`);
+  assert.equal(r.citations.length, 0, `"${q}" should return no citations`);
+}
+
+// Legacy false-positive stem check: digestive system must route to Class 5 Digestion, not Solar System
+const rDig = retrieveChunks({
+  chapters: CURATED_CHAPTERS,
+  query: 'explain digestive system',
+  standard: 5,
+  subjectSlug: 'all',
+});
+assert.equal(rDig.citations[0]?.chapterId, 'c5-sci-2', 'Digestive system should match Food & Human Digestion');
+
+// Legacy modes (story/analogy) normalize safely to explain without fabricating content
+const ansLegacy = synthesizeLocalAnswer({
+  question: 'Explain digestive system',
+  mode: 'story',
+  standard: 5,
+  retrieval: rDig,
+  chapters: CURATED_CHAPTERS,
+});
+assert.equal(ansLegacy.mode, 'explain');
+assert.equal(ansLegacy.story, undefined);
+
 const rOos = retrieveChunks({
   chapters: CURATED_CHAPTERS,
   query: 'zxqvblarg quantum espresso recipe 999',

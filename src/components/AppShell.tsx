@@ -6,29 +6,26 @@ import { usePathname } from 'next/navigation';
 import {
   Bookmark,
   BookOpen,
-  Cpu,
   Database,
-  ExternalLink,
   FolderUp,
   Home,
   LogOut,
   Menu,
   MessageSquareText,
   Presentation,
-  Settings2,
   X,
 } from 'lucide-react';
 import { Logo } from './Logo';
 import { useUser } from './UserContext';
 import { clearFallbackToken } from '@/lib/auth-client';
-import { formatStandard, getTierForStandard } from '@/lib/standards';
+import { formatStandard } from '@/lib/standards';
 import { cn, getInitials } from '@/lib/utils';
 
 const NAV_ITEMS = [
   { href: '/dashboard', label: 'Home', icon: Home },
   { href: '/subjects', label: 'Subjects', icon: BookOpen },
   { href: '/tutor', label: 'AI Tutor', icon: MessageSquareText },
-  { href: '/board', label: 'AI Board', icon: Presentation },
+  { href: '/board', label: 'Concept Board', icon: Presentation },
   { href: '/library', label: 'Textbooks', icon: FolderUp },
   { href: '/notes', label: 'Saved Notes', icon: Bookmark },
   { href: '/records', label: 'My Records', icon: Database },
@@ -36,12 +33,10 @@ const NAV_ITEMS = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { user, engine, cookieFallbackActive } = useUser();
+  const { user } = useUser();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [enginePopover, setEnginePopover] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
-  const tier = getTierForStandard(user.standard);
   const isFullBleed = pathname.startsWith('/tutor') || pathname.startsWith('/board');
 
   async function handleLogout() {
@@ -78,9 +73,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           className="mt-4 flex items-center justify-between rounded-xl border border-paper-border bg-white/80 px-3 py-2 text-left transition hover:border-forest-border hover:bg-white"
         >
           <div className="min-w-0">
-            <p className="text-xs font-semibold text-forest">
-              {formatStandard(user.standard)} · {tier.name}
-            </p>
+            <p className="text-xs font-semibold text-forest">{formatStandard(user.standard)}</p>
             <p className="truncate text-[11px] text-ink-muted">{user.board}</p>
           </div>
           <span className="ml-2 shrink-0 rounded-md bg-ochre-tint px-1.5 py-0.5 text-[10px] font-semibold text-ochre">
@@ -116,74 +109,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Footer */}
-      <div className="space-y-2.5 pt-4">
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => setEnginePopover((v) => !v)}
-            className="flex w-full items-center gap-2 rounded-xl border border-paper-border bg-white/70 px-3 py-2 text-left text-xs transition hover:bg-white"
-          >
-            <span
-              className={cn(
-                'h-2 w-2 shrink-0 rounded-full',
-                engine.multimodalCloud ? 'bg-emerald-600' : 'bg-ochre'
-              )}
-            />
-            <span className="min-w-0 flex-1 truncate font-medium text-ink-secondary">
-              {engine.aiLabel}
-            </span>
-            <Cpu className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
-          </button>
-          {enginePopover && (
-            <div className="absolute bottom-full left-0 right-0 z-30 mb-2 rounded-xl border border-paper-strong bg-white p-3.5 text-xs shadow-card">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-ink">{engine.aiLabel}</span>
-                <button
-                  type="button"
-                  onClick={() => setEnginePopover(false)}
-                  className="text-ink-muted hover:text-ink"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <p className="mt-1.5 leading-relaxed text-ink-secondary">{engine.aiDescription}</p>
-              <p className="mt-2 border-t border-paper-border pt-2 text-[11px] text-ink-muted">
-                Database:{' '}
-                <Link
-                  href="/records"
-                  onClick={() => {
-                    setEnginePopover(false);
-                    setMobileOpen(false);
-                  }}
-                  className="font-medium text-ink underline-offset-2 hover:text-forest hover:underline"
-                >
-                  {engine.storageLabel}
-                </Link>
-              </p>
-              <Link
-                href="/profile#models"
-                onClick={() => {
-                  setEnginePopover(false);
-                  setMobileOpen(false);
-                }}
-                className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-forest-tint px-2.5 py-1.5 text-[11px] font-semibold text-forest transition hover:bg-forest hover:text-white"
-              >
-                <Settings2 className="h-3.5 w-3.5" /> Configure AI Models & Keys
-              </Link>
-              {cookieFallbackActive && (
-                <a
-                  href="/dashboard"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-2 flex items-center justify-center gap-1 text-[10px] font-medium text-ink-muted hover:text-forest"
-                >
-                  Embedded preview mode · Open in new tab <ExternalLink className="h-2.5 w-2.5" />
-                </a>
-              )}
-            </div>
-          )}
-        </div>
-
+      <div className="pt-4">
         <div className="flex items-center gap-2 rounded-xl border border-paper-border bg-white px-2.5 py-2">
           <Link
             href="/profile"

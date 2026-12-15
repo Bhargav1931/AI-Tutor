@@ -26,11 +26,8 @@ import {
   Undo2,
   Volume2,
   X,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 import type {
-  BoardLayout,
   BoardNodeElement,
   BoardTheme,
   ConceptBoard,
@@ -54,14 +51,6 @@ interface ChapterSuggestion {
   subjectSlug: SubjectSlug;
   summary: string;
 }
-
-const LAYOUT_OPTIONS: Array<{ id: BoardLayout | 'auto'; label: string }> = [
-  { id: 'auto', label: 'Auto layout' },
-  { id: 'big-picture', label: 'Big Picture' },
-  { id: 'flow', label: 'Flow' },
-  { id: 'cycle', label: 'Cycle' },
-  { id: 'breakdown', label: 'Breakdown' },
-];
 
 const THEME_OPTIONS: Array<{ id: BoardTheme; label: string; swatch: string }> = [
   { id: 'chalkboard', label: 'Chalk', swatch: '#13302B' },
@@ -90,13 +79,6 @@ const INK_SWATCHES: Record<BoardTheme, Array<{ label: string; color: string }>> 
   ],
 };
 
-const CLASSIC_TOPICS = [
-  'Photosynthesis',
-  'Water Cycle',
-  'Plant vs Animal Cell',
-  'Pythagoras Theorem',
-];
-
 export function BoardClient() {
   const { user } = useUser();
   const searchParams = useSearchParams();
@@ -107,14 +89,12 @@ export function BoardClient() {
   const [standard, setStandard] = useState<number>(user.standard);
   const [subjectSlug, setSubjectSlug] = useState<SubjectSlug | 'all'>('all');
   const [chapterId, setChapterId] = useState<string | undefined>(undefined);
-  const [layoutHint, setLayoutHint] = useState<BoardLayout | 'auto'>('auto');
   const [includeOtherStandards, setIncludeOtherStandards] = useState(true);
 
   const [theme, setTheme] = useState<BoardTheme>('chalkboard');
   const [drawMode, setDrawMode] = useState(false);
   const [inkColor, setInkColor] = useState(BOARD_THEMES.chalkboard.defaultInk);
   const [strokeCount, setStrokeCount] = useState(0);
-  const [zoom, setZoom] = useState(1);
 
   const [board, setBoard] = useState<ConceptBoard | null>(null);
   const [visibleStep, setVisibleStep] = useState(1);
@@ -168,12 +148,11 @@ export function BoardClient() {
       std?: number;
       subj?: SubjectSlug | 'all';
       chapId?: string;
-      layout?: BoardLayout | 'auto';
       allStds?: boolean;
     }) => {
       const cleaned = opts.topicText.trim();
       if (cleaned.length < 2) {
-        setError('Type a concept (for example: Photosynthesis or Solar System) to sketch it.');
+        setError('Enter a concept name to sketch.');
         return;
       }
       stopSpeech();
@@ -182,7 +161,6 @@ export function BoardClient() {
       setError(null);
       setSelectedNode(null);
       setSaved(false);
-      setZoom(1);
 
       try {
         const res = await fetch('/api/board/generate', {
@@ -195,7 +173,7 @@ export function BoardClient() {
             subjectSlug: opts.subj ?? subjectSlug,
             chapterId: opts.chapId,
             includeOtherStandards: opts.allStds ?? includeOtherStandards,
-            layoutHint: opts.layout ?? layoutHint,
+            layoutHint: 'auto',
           }),
         });
         const data = (await res.json().catch(() => ({}))) as {
@@ -203,24 +181,25 @@ export function BoardClient() {
           error?: string;
         };
         if (!res.ok || !data.board) {
-          throw new Error(data.error || `Could not generate AI board (HTTP ${res.status})`);
+          throw new Error(data.error || `Could not generate board (HTTP ${res.status})`);
         }
         setBoard(data.board);
         setTopic(cleaned);
-        // Start with Step 1 and gently play through like a teacher drawing!
         setVisibleStep(1);
-        setPlaying(data.board.steps.length > 1);
-        setRecentBoards((prev) => {
-          const filtered = prev.filter((b) => b.title !== data.board!.title);
-          return [{ topic: cleaned, title: data.board!.title }, ...filtered].slice(0, 5);
-        });
+        setPlaying(data.board.grounded && data.board.steps.length > 1);
+        if (data.board.grounded) {
+          setRecentBoards((prev) => {
+            const filtered = prev.filter((b) => b.title !== data.board!.title);
+            return [{ topic: cleaned, title: data.board!.title }, ...filtered].slice(0, 4);
+          });
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to sketch the board.');
       } finally {
         setLoading(false);
       }
     },
-    [standard, subjectSlug, includeOtherStandards, layoutHint, stopSpeech]
+    [standard, subjectSlug, includeOtherStandards, stopSpeech]
   );
 
   // Auto-sketch when navigated from Tutor / Chapter Reader with ?topic=...
@@ -325,13 +304,6 @@ export function BoardClient() {
     generateBoard({ topicText: topic, chapId: undefined });
   }
 
-  function handleLayoutSwitch(next: BoardLayout | 'auto') {
-    setLayoutHint(next);
-    if (board) {
-      generateBoard({ topicText: board.topic, layout: next, chapId: chapterId });
-    }
-  }
-
   function handleStandardSwitch(next: number) {
     setStandard(next);
     if (board) {
@@ -353,10 +325,10 @@ export function BoardClient() {
               </span>
               <div>
                 <h1 className="font-serif text-lg font-semibold leading-tight text-ink">
-                  AI Concept Board
+                  Concept Board
                 </h1>
                 <p className="text-[11px] text-ink-muted">
-                  Step-by-step rough board sketches to grasp the big idea fast
+                  Visual overview built from your textbooks
                 </p>
               </div>
             </div>
@@ -419,24 +391,6 @@ export function BoardClient() {
                   </option>
                 ))}
               </select>
-
-              <div className="inline-flex items-center gap-0.5 rounded-lg border border-paper-border bg-paper p-0.5">
-                {LAYOUT_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => handleLayoutSwitch(opt.id)}
-                    className={cn(
-                      'rounded-md px-2 py-0.5 text-[11px] font-medium transition',
-                      layoutHint === opt.id
-                        ? 'bg-white font-semibold text-forest shadow-sm'
-                        : 'text-ink-muted hover:text-ink'
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
 
               <label className="ml-1 inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-ink-secondary">
                 <input
@@ -518,112 +472,97 @@ export function BoardClient() {
             >
               <Layers className="h-3.5 w-3.5" /> Interactive Classroom Board
             </span>
-            <h2 className="mt-4 max-w-xl font-serif text-3xl font-semibold tracking-tight sm:text-4xl">
-              See the rough idea before diving into the details
+            <h2 className="mt-4 max-w-xl font-serif text-2xl font-semibold tracking-tight sm:text-3xl">
+              Pick a chapter or enter a concept
             </h2>
             <p
-              className="mt-2.5 max-w-lg text-sm leading-relaxed"
+              className="mt-2 max-w-md text-sm leading-relaxed"
               style={{ color: BOARD_THEMES[theme].subtitle }}
             >
-              Pick a topic below or type anything above. Bookspark sketches a 4-step concept board
-              from your textbooks with an everyday analogy, formula, and common-mistake sticky note
-              — and you can even doodle on top.
+              Sketches key ideas, formulas, and terms directly from your loaded textbooks.
             </p>
 
             {/* Student's own class starters */}
-            <div className="mt-7 w-full max-w-3xl space-y-4">
-              {suggestions.length > 0 && (
-                <div>
-                  <p
-                    className="mb-2 font-mono text-[10.5px] font-bold uppercase tracking-widest opacity-80"
-                    style={{ color: BOARD_THEMES[theme].subtitle }}
-                  >
-                    From your {formatStandard(user.standard)} shelf
-                  </p>
-                  <div className="flex flex-wrap justify-center gap-2">
-                    {suggestions.map((ch) => (
-                      <button
-                        key={ch.id}
-                        type="button"
-                        disabled={loading}
-                        onClick={() => {
-                          setChapterId(ch.id);
-                          setSubjectSlug(ch.subjectSlug);
-                          setStandard(ch.standard);
-                          generateBoard({
-                            topicText: ch.title,
-                            std: ch.standard,
-                            subj: ch.subjectSlug,
-                            chapId: ch.id,
-                          });
-                        }}
-                        className={cn(
-                          'inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition',
-                          theme === 'chalkboard'
-                            ? 'border-white/20 bg-white/10 text-white hover:border-emerald-300/60 hover:bg-white/15'
-                            : 'border-paper-strong bg-white/90 text-ink hover:border-forest hover:text-forest'
-                        )}
-                      >
-                        <BookOpen className="h-3.5 w-3.5 opacity-80" />
-                        <span>{ch.title}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div>
+            {suggestions.length > 0 && (
+              <div className="mt-6 w-full max-w-3xl">
                 <p
                   className="mb-2 font-mono text-[10.5px] font-bold uppercase tracking-widest opacity-80"
                   style={{ color: BOARD_THEMES[theme].subtitle }}
                 >
-                  Popular rough boards
+                  {formatStandard(user.standard)} chapters
                 </p>
                 <div className="flex flex-wrap justify-center gap-2">
-                  {CLASSIC_TOPICS.map((t) => (
+                  {suggestions.map((ch) => (
                     <button
-                      key={t}
+                      key={ch.id}
                       type="button"
                       disabled={loading}
-                      onClick={() =>
+                      onClick={() => {
+                        setChapterId(ch.id);
+                        setSubjectSlug(ch.subjectSlug);
+                        setStandard(ch.standard);
                         generateBoard({
-                          topicText: t,
-                          std: standard,
-                          subj: 'all',
-                          allStds: true,
-                        })
-                      }
+                          topicText: ch.title,
+                          std: ch.standard,
+                          subj: ch.subjectSlug,
+                          chapId: ch.id,
+                        });
+                      }}
                       className={cn(
-                        'rounded-full border px-3.5 py-1.5 text-xs font-medium transition',
+                        'inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition',
                         theme === 'chalkboard'
-                          ? 'border-amber-300/35 bg-amber-400/10 text-amber-100 hover:bg-amber-400/20'
-                          : 'border-ochre/30 bg-ochre-tint/70 text-ochre hover:bg-ochre-tint'
+                          ? 'border-white/20 bg-white/10 text-white hover:border-emerald-300/60 hover:bg-white/15'
+                          : 'border-paper-strong bg-white/90 text-ink hover:border-forest hover:text-forest'
                       )}
                     >
-                      {t}
+                      <BookOpen className="h-3.5 w-3.5 opacity-80" />
+                      <span>{ch.title}</span>
                     </button>
                   ))}
                 </div>
               </div>
-            </div>
+            )}
+          </div>
+        ) : !board.grounded ? (
+          <div className="flex flex-1 flex-col items-center justify-center rounded-3xl border border-paper-strong bg-white p-8 text-center shadow-soft sm:p-12">
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-50 text-ochre">
+              <AlertCircle className="h-5 w-5" />
+            </span>
+            <h2 className="mt-3 font-serif text-2xl font-semibold text-ink">
+              Not found in your textbooks
+            </h2>
+            <p className="mt-1.5 max-w-md text-sm text-ink-secondary">
+              No matching chapter was found for “{board.topic}”. Try one of your{' '}
+              {formatStandard(board.standard)} chapters below, or upload a chapter in{' '}
+              <Link href="/library" className="font-semibold text-forest hover:underline">
+                Textbooks
+              </Link>
+              .
+            </p>
+            {board.followUps.length > 0 && (
+              <div className="mt-5 flex flex-wrap justify-center gap-2">
+                {board.followUps.map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => generateBoard({ topicText: f, chapId: undefined })}
+                    className="rounded-xl border border-paper-strong bg-paper px-3.5 py-2 text-xs font-semibold text-ink hover:border-forest hover:text-forest"
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           <>
             {/* Action strip above canvas */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span
-                  className={cn(
-                    'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold',
-                    board.grounded
-                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                      : 'border-amber-200 bg-amber-50 text-amber-800'
-                  )}
-                >
-                  <Sparkles className="h-3 w-3" />
-                  {board.grounded ? 'Textbook-grounded' : 'Starter template'}
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                  <BookOpen className="h-3 w-3" />
+                  {board.citations.length} {board.citations.length === 1 ? 'source' : 'sources'}
                 </span>
-                <span className="font-mono text-[11px] text-ink-muted">{board.engineLabel}</span>
                 {recentBoards.length > 1 && (
                   <div className="ml-2 hidden items-center gap-1 xl:flex">
                     <span className="text-[11px] text-ink-muted">Recent:</span>
@@ -710,32 +649,6 @@ export function BoardClient() {
                   </div>
                 )}
 
-                <div className="hidden items-center rounded-xl border border-paper-border bg-white p-0.5 sm:inline-flex">
-                  <button
-                    type="button"
-                    onClick={() => setZoom((z) => Math.max(0.8, Math.round((z - 0.15) * 100) / 100))}
-                    title="Zoom out"
-                    className="rounded-lg p-1.5 text-ink-secondary hover:bg-paper-linen"
-                  >
-                    <ZoomOut className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setZoom(1)}
-                    className="px-1.5 font-mono text-[11px] font-medium text-ink-secondary hover:text-ink"
-                  >
-                    {Math.round(zoom * 100)}%
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setZoom((z) => Math.min(1.5, Math.round((z + 0.15) * 100) / 100))}
-                    title="Zoom in"
-                    className="rounded-lg p-1.5 text-ink-secondary hover:bg-paper-linen"
-                  >
-                    <ZoomIn className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-
                 <button
                   type="button"
                   onClick={handleSaveToNotes}
@@ -777,23 +690,18 @@ export function BoardClient() {
             </div>
 
             {/* Interactive Canvas + Optional Floating Node Inspector */}
-            <div className="relative overflow-auto rounded-2xl">
-              <div
-                className="mx-auto transition-[width] duration-150"
-                style={{ width: `${zoom * 100}%`, minWidth: zoom > 1 ? `${zoom * 900}px` : undefined }}
-              >
-                <ConceptBoardCanvas
-                  ref={canvasRef}
-                  board={board}
-                  theme={theme}
-                  visibleStep={visibleStep}
-                  selectedId={selectedNode?.id ?? null}
-                  onSelectNode={setSelectedNode}
-                  drawMode={drawMode}
-                  inkColor={inkColor}
-                  onStrokeCountChange={setStrokeCount}
-                />
-              </div>
+            <div className="relative overflow-hidden rounded-2xl">
+              <ConceptBoardCanvas
+                ref={canvasRef}
+                board={board}
+                theme={theme}
+                visibleStep={visibleStep}
+                selectedId={selectedNode?.id ?? null}
+                onSelectNode={setSelectedNode}
+                drawMode={drawMode}
+                inkColor={inkColor}
+                onStrokeCountChange={setStrokeCount}
+              />
 
               {selectedNode && !drawMode && (
                 <div className="mt-2 flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-forest/25 bg-white p-4 shadow-card sm:absolute sm:bottom-4 sm:left-4 sm:right-auto sm:mt-0 sm:max-w-md">

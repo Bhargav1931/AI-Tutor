@@ -5,16 +5,14 @@ import { BookOpen, Sparkles } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 type DemoLevel = 4 | 10 | 11;
-type DemoStyle = 'explain' | 'story' | 'formula';
+type DemoStyle = 'explain' | 'formula';
 
-const CONTENT: Record<DemoLevel, { label: string; cite: string; explain: string; story: string; formula: string }> = {
+const CONTENT: Record<DemoLevel, { label: string; cite: string; explain: string; formula: string }> = {
   4: {
     label: 'Class 4',
     cite: 'Living Science · Ch. 1 · p. 16',
     explain:
-      'Think of a green leaf as the plant’s tiny solar-powered kitchen! Its green pigment (chlorophyll) traps sunlight, mixes water from the roots with carbon dioxide from the air, and cooks sweet glucose food — while releasing fresh oxygen for us to breathe.',
-    story:
-      'At 8 a.m. atop a mango tree, Lila the green leaf chef switched on her sunlight stove. “Water from roots — check! Air through stomata doors — check!” Moments later, she packed sweet sugar snacks and puffed crisp oxygen into the morning breeze.',
+      'Green leaves use chlorophyll to trap sunlight, mixing water from the roots with carbon dioxide from the air to make glucose (food) — while releasing oxygen into the air.',
     formula: 'Water + Carbon dioxide  —(Sunlight)→  Glucose (Food) + Oxygen',
   },
   10: {
@@ -22,8 +20,6 @@ const CONTENT: Record<DemoLevel, { label: string; cite: string; explain: string;
     cite: 'NCERT Science · Ch. 6 · p. 95',
     explain:
       'Autotrophic photosynthesis occurs inside chloroplasts in three key events: (1) absorption of light energy by chlorophyll, (2) conversion to chemical energy plus photolysis (splitting H₂O into H₂ and O₂), and (3) reduction of CO₂ into glucose (C₆H₁₂O₆).',
-    story:
-      'Inside a guard-cell-monitored chloroplast, a photon struck chlorophyll like a starting gun — splitting a water molecule clean apart, freeing O₂ through the stoma, and handing energized hydrogen off to reduce CO₂ into a crisp glucose ring.',
     formula: '6CO₂ + 12H₂O  —(Sunlight / Chlorophyll)→  C₆H₁₂O₆ + 6O₂ + 6H₂O',
   },
   11: {
@@ -31,8 +27,6 @@ const CONTENT: Record<DemoLevel, { label: string; cite: string; explain: string;
     cite: 'NCERT Biology · Ch. 13 · p. 210',
     explain:
       'Spatially decoupled into thylakoid light reactions (non-cyclic Z-scheme across PS II and PS I driving chemiosmotic ATP synthesis & NADPH) and the stromal Calvin (C₃) cycle, where RuBisCO carboxylates RuBP into 3-PGA before reduction and regeneration.',
-    story:
-      'On the thylakoid membrane, PS II (P680) stripped electrons from water to charge molecular batteries — 18 ATP and 12 NADPH — which shuttled straight into the stroma so RuBisCO could lock six CO₂ molecules into a single glucose backbone.',
     formula: '6CO₂ + 18ATP + 12NADPH → C₆H₁₂O₆ + 18ADP + 18Pᵢ + 12NADP⁺',
   },
 };
@@ -79,7 +73,7 @@ export function LandingPreview() {
               Adapted for {active.label}
             </span>
             <div className="flex gap-1 text-[11px]">
-              {(['explain', 'story', 'formula'] as DemoStyle[]).map((s) => (
+              {(['explain', 'formula'] as DemoStyle[]).map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -103,7 +97,7 @@ export function LandingPreview() {
             </div>
           ) : (
             <p className="font-serif text-[15px] leading-relaxed text-ink">
-              {style === 'story' ? active.story : active.explain}
+              {active.explain}
             </p>
           )}
 

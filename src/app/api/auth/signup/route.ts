@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createSessionToken, hashPassword, setSessionCookie, toSafeUser } from '@/lib/auth';
+import { normalizeAnswerMode } from '@/lib/standards';
 import { createUser } from '@/lib/store';
 
 const signupSchema = z.object({
@@ -25,7 +26,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const { name, email, password, standard, board, preferredMode } = parsed.data;
+    const { name, email, password, standard, board } = parsed.data;
+    const preferredMode = normalizeAnswerMode(parsed.data.preferredMode);
     const passwordHash = hashPassword(password);
     const user = await createUser({ name, email, passwordHash, standard, board, preferredMode });
     const token = await createSessionToken(user);

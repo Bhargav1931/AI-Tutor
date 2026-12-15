@@ -181,9 +181,6 @@ export function SubjectDetailClient({
                       <span className="inline-flex items-center gap-1 text-ink-muted">
                         <Clock className="h-3 w-3" /> {ch.estimatedMinutes} min
                       </span>
-                      <span className="rounded-full bg-forest-tint px-2 py-0.5 font-medium text-forest">
-                        {ch.chunkCount} indexed chunks
-                      </span>
                       {ch.sourceKind === 'url' && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-ochre-tint px-2 py-0.5 font-semibold text-ochre">
                           <Globe className="h-3 w-3" /> From URL
@@ -199,16 +196,6 @@ export function SubjectDetailClient({
                       {ch.title}
                     </h2>
                     <p className="mt-1 text-sm leading-relaxed text-ink-secondary">{ch.summary}</p>
-                    <div className="mt-3 flex flex-wrap gap-1.5">
-                      {ch.tags.slice(0, 6).map((t) => (
-                        <span
-                          key={t}
-                          className="rounded-full border border-paper-border bg-paper px-2 py-0.5 text-[10px] font-medium text-ink-muted"
-                        >
-                          #{t}
-                        </span>
-                      ))}
-                    </div>
                   </div>
                   <ArrowRight className="mt-2 h-5 w-5 shrink-0 text-ink-muted transition group-hover:translate-x-0.5 group-hover:text-forest" />
                 </div>

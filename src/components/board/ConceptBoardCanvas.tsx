@@ -509,32 +509,24 @@ export const ConceptBoardCanvas = React.forwardRef<
         <rect width={board.width} height={board.height} fill={`url(#${patternId})`} />
 
         {/* Subtle cycle center cue */}
-        {board.layout === 'cycle' && visibleStep >= 2 && (
-          <g className="bs-pop-in" opacity="0.62">
-            <text
-              x={416}
-              y={295}
-              textAnchor="middle"
-              fill={palette.subtitle}
-              fontSize="13"
-              fontWeight="600"
-              fontFamily={FONT_SANS}
-            >
-              keeps
-            </text>
-            <text
-              x={416}
-              y={312}
-              textAnchor="middle"
-              fill={palette.subtitle}
-              fontSize="13"
-              fontWeight="600"
-              fontFamily={FONT_SANS}
-            >
-              repeating ↻
-            </text>
-          </g>
-        )}
+        {board.layout === 'cycle' && visibleStep >= 2 && (() => {
+          const cycleCx = board.roughAnalogy || board.commonMistake ? 416 : 560;
+          return (
+            <g className="bs-pop-in" opacity="0.62">
+              <text
+                x={cycleCx}
+                y={295}
+                textAnchor="middle"
+                fill={palette.subtitle}
+                fontSize="13"
+                fontWeight="600"
+                fontFamily={FONT_SANS}
+              >
+                repeats ↻
+              </text>
+            </g>
+          );
+        })()}
 
         {/* Arrows (underneath boxes) */}
         {arrows.map((ar) => {

@@ -133,7 +133,7 @@ export function LibraryClient({ initialChapters, initialStats }: LibraryClientPr
       const kindNote = data.detectedType ? ` (${String(data.detectedType).toUpperCase()})` : '';
       setUploadMsg({
         kind: 'ok',
-        text: `Indexed “${data.chapter.title}”${kindNote} — ${data.sectionCount} section(s), ${data.chunkCount} searchable RAG chunk(s) ready!`,
+        text: `Added “${data.chapter.title}”${kindNote} — ${data.sectionCount} section(s) ready.`,
       });
       setFile(null);
       setImportUrl('');
@@ -159,25 +159,15 @@ export function LibraryClient({ initialChapters, initialStats }: LibraryClientPr
     <div className="mx-auto max-w-6xl space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-forest">
-            RAG Knowledge Base
-          </p>
-          <h1 className="mt-1 font-serif text-3xl font-semibold text-ink">
-            Textbooks & Indexer
-          </h1>
+          <h1 className="font-serif text-3xl font-semibold text-ink">Textbooks</h1>
           <p className="mt-1 text-sm text-ink-secondary">
-            Upload your own school textbooks (PDF, TXT, MD), <strong>import directly from a URL</strong>,
-            or paste class notes to chunk and index them for instant citation-backed AI answers.
+            Upload a PDF, TXT, or Markdown file, import from a URL, or paste notes to study from.
           </p>
         </div>
         <div className="flex gap-2.5 text-xs">
           <div className="rounded-xl border border-paper-border bg-white px-3.5 py-2 shadow-soft">
             <span className="font-serif text-lg font-semibold text-ink">{stats.totalChapters}</span>
             <span className="ml-1.5 text-ink-muted">chapters</span>
-          </div>
-          <div className="rounded-xl border border-paper-border bg-white px-3.5 py-2 shadow-soft">
-            <span className="font-serif text-lg font-semibold text-forest">{stats.totalChunks}</span>
-            <span className="ml-1.5 text-ink-muted">RAG chunks</span>
           </div>
           <div className="rounded-xl border border-paper-border bg-white px-3.5 py-2 shadow-soft">
             <span className="font-serif text-lg font-semibold text-ochre">
@@ -196,9 +186,9 @@ export function LibraryClient({ initialChapters, initialStats }: LibraryClientPr
               <Upload className="h-4 w-4" />
             </span>
             <div>
-              <h2 className="text-sm font-semibold text-ink">Add Textbook Chapter to RAG Index</h2>
+              <h2 className="text-sm font-semibold text-ink">Add Chapter</h2>
               <p className="text-xs text-ink-muted">
-                Extracted with page markers, split into overlapping passages, and searchable immediately.
+                Ready for questions, citations, and concept boards right away.
               </p>
             </div>
           </div>
@@ -452,7 +442,7 @@ export function LibraryClient({ initialChapters, initialStats }: LibraryClientPr
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Test RAG search across all indexed textbook chunks (e.g. photolysis, Ohm’s law, Bastille)…"
+              placeholder="Search textbook passages (e.g. photosynthesis, Ohm’s law, fractions)…"
               className="w-full rounded-xl border border-paper-strong bg-white py-2.5 pl-10 pr-4 text-sm text-ink placeholder:text-ink-muted shadow-soft focus:border-forest focus:outline-none"
             />
           </div>
@@ -488,8 +478,8 @@ export function LibraryClient({ initialChapters, initialStats }: LibraryClientPr
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-forest">
                 {searching
-                  ? 'Searching indexed chunks…'
-                  : `Top retrieved passages for “${searchQuery.trim()}” (${searchHits.length})`}
+                  ? 'Searching textbooks…'
+                  : `Matching passages for “${searchQuery.trim()}” (${searchHits.length})`}
               </span>
             </div>
             {!searching && searchHits.length === 0 ? (
@@ -507,9 +497,6 @@ export function LibraryClient({ initialChapters, initialStats }: LibraryClientPr
                     <div className="flex items-center justify-between gap-2 text-[11px]">
                       <span className="font-semibold text-forest">
                         Cl.{hit.standard} · {hit.chapterTitle} · p.{hit.page}
-                      </span>
-                      <span className="rounded-full bg-forest-tint px-2 py-0.5 font-mono text-[10px] font-bold text-forest">
-                        {hit.score}%
                       </span>
                     </div>
                     <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-ink-secondary">
@@ -546,7 +533,6 @@ export function LibraryClient({ initialChapters, initialStats }: LibraryClientPr
                         Class {ch.standard}
                       </span>
                       <span className="text-ink-muted">{meta.shortName}</span>
-                      <span className="font-mono text-forest">{ch.chunkCount} chunks</span>
                       {ch.source === 'uploaded' && (
                         <span className="inline-flex items-center gap-0.5 rounded bg-ochre-tint px-1.5 py-0.5 font-bold uppercase text-ochre">
                           {ch.sourceKind === 'url' && <Globe className="h-2.5 w-2.5" />}

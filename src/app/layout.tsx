@@ -4,7 +4,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'Bookspark — Adaptive AI Textbook Tutor',
   description:
-    'Textbook-grounded RAG learning studio for Class 1–12 students. Ask via text, image, video, or voice and get standard-adapted explanations with page citations.',
+    'Textbook-grounded learning studio for Class 1–12 students. Ask via text, image, video, or voice and get answers with page citations.',
 };
 
 export default function RootLayout({

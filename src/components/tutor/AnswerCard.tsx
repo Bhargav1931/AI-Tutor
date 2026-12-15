@@ -12,7 +12,6 @@ import {
   Info,
   Loader2,
   Presentation,
-  Sparkles,
   Square,
   Volume2,
   Youtube,
@@ -22,12 +21,10 @@ import { ALL_STANDARDS, ANSWER_MODES, formatStandard } from '@/lib/standards';
 import { cn } from '@/lib/utils';
 import { RichText } from '@/components/RichText';
 import { ModeIcon } from '@/components/SubjectIcon';
-import { StoryCard } from './StoryCard';
 import { StepsWalkthrough } from './StepsWalkthrough';
 import { DiagramRenderer } from './DiagramRenderer';
 import { FlashcardDeck } from './FlashcardDeck';
 import { QuizWidget } from './QuizWidget';
-import { AnalogyPanel } from './AnalogyPanel';
 import { VideoShelf } from '@/components/VideoShelf';
 
 interface AnswerCardProps {
@@ -126,17 +123,13 @@ export function AnswerCard({
       {/* Top Meta Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-paper-border bg-paper-linen/45 px-4 py-2.5 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-forest px-2.5 py-0.5 text-[11px] font-semibold text-white">
-            <Sparkles className="h-3 w-3 text-[#F3B85A]" />
-            Bookspark Tutor
-          </span>
           <span className="rounded-full border border-forest-border bg-forest-tint px-2.5 py-0.5 text-[11px] font-semibold text-forest">
-            {answer.standardTierLabel}
+            {formatStandard(answer.standard)}
           </span>
           {answer.grounded ? (
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-800">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-              Cited ({citations.length})
+              {citations.length} {citations.length === 1 ? 'source' : 'sources'}
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ochre">
@@ -144,9 +137,6 @@ export function AnswerCard({
               Not in textbooks
             </span>
           )}
-          <span className="rounded-full border border-paper-border bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-ink-secondary">
-            {answer.engineLabel}
-          </span>
         </div>
 
         {/* Utility Actions */}
@@ -222,7 +212,6 @@ export function AnswerCard({
         )}
 
         {/* Mode-Specific Interactive View */}
-        {answer.mode === 'story' && answer.story && <StoryCard story={answer.story} />}
         {answer.mode === 'steps' && answer.steps && <StepsWalkthrough steps={answer.steps} />}
         {answer.mode === 'diagram' && answer.diagram && <DiagramRenderer diagram={answer.diagram} />}
         {answer.mode === 'flashcards' && answer.flashcards && (
@@ -231,7 +220,6 @@ export function AnswerCard({
         {answer.mode === 'quiz' && answer.quiz && (
           <QuizWidget questions={answer.quiz} onComplete={onQuizComplete} />
         )}
-        {answer.mode === 'analogy' && answer.analogies && <AnalogyPanel data={answer.analogies} />}
 
         {/* Grounded Textbook Sections */}
         {answer.sections.length > 0 && (
@@ -298,12 +286,6 @@ export function AnswerCard({
                 </li>
               ))}
             </ul>
-            {answer.examTip && (
-              <p className="mt-2.5 border-t border-paper-border pt-2 text-xs text-ochre">
-                <span className="font-semibold">Tip: </span>
-                {answer.examTip}
-              </p>
-            )}
           </div>
         )}
 
