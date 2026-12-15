@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getRequestUser, isDeveloper } from '@/lib/auth';
-import { getEngineStatus } from '@/lib/env';
+import { resolveApiKeys } from '@/lib/api-keys';
+import { buildEngineStatus } from '@/lib/env';
 import { probeSupabaseConnection } from '@/lib/store';
 import { probeOllama } from '@/lib/rag/llm';
 
@@ -16,9 +17,13 @@ export async function GET(req: Request) {
   }
   const url = new URL(req.url);
   const force = url.searchParams.get('probe') === '1';
-  const [db, ollama] = await Promise.all([probeSupabaseConnection(force), probeOllama()]);
+  const { keys, sources } = await resolveApiKeys(req);
+  const [db, ollama] = await Promise.all([
+    probeSupabaseConnection(force),
+    probeOllama(keys.ollamaBaseUrl, keys.ollamaChatModel),
+  ]);
   return NextResponse.json(
-    { ok: true, status: 'healthy', database: db, ollama, engine: getEngineStatus() },
+    { ok: true, status: 'healthy', database: db, ollama, engine: buildEngineStatus(keys, sources) },
     { headers: { 'Cache-Control': 'no-store' } }
   );
 }

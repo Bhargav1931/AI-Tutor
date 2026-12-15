@@ -14,7 +14,12 @@ import {
   toPgVectorLiteral,
   type EmbeddingProviderId,
 } from './embeddings';
-import { isSupabaseServiceConfigured, isVercelRuntime } from '@/lib/env';
+import {
+  getSupabaseServiceRoleKey,
+  getSupabaseUrl,
+  isSupabaseServiceConfigured,
+  isVercelRuntime,
+} from '@/lib/env';
 import { markSupabaseLive, markSupabaseOffline, shouldAttemptSupabase } from '@/lib/supabase-status';
 
 export type VectorBackendId = 'pgvector' | 'qdrant' | 'local-float32';
@@ -159,8 +164,8 @@ async function sbRestFetch<T>(
   if (!isSupabaseServiceConfigured() || !shouldAttemptSupabase()) {
     return { ok: false, error: 'Supabase offline or unconfigured' };
   }
-  const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!.trim().replace(/\/+$/, '');
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY!.trim();
+  const baseUrl = getSupabaseUrl()!;
+  const key = getSupabaseServiceRoleKey()!;
   try {
     const res = await fetch(`${baseUrl}/rest/v1/${restPath}`, {
       ...init,

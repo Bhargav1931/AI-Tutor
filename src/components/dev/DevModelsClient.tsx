@@ -70,6 +70,9 @@ export function DevModelsClient() {
   const [savingModel, setSavingModel] = useState(false);
   const [modelMsg, setModelMsg] = useState<string | null>(null);
   const [ollama, setOllama] = useState<OllamaStatus | null>(null);
+  const [ollamaUrlInput, setOllamaUrlInput] = useState('http://127.0.0.1:11434');
+  const [ollamaModelInput, setOllamaModelInput] = useState('llama3.2:3b');
+  const [savingOllama, setSavingOllama] = useState(false);
   const [testingOllama, setTestingOllama] = useState(false);
   const [ollamaMsg, setOllamaMsg] = useState<{ ok: boolean; msg: string } | null>(null);
 
@@ -84,9 +87,57 @@ export function DevModelsClient() {
       setEngine(json.engine);
       setProviders(json.engine.providers);
       if (json.preferredModel) setPreferredModel(json.preferredModel);
-      if (json.ollama) setOllama(json.ollama);
+      if (json.ollama) {
+        setOllama(json.ollama);
+        if (json.ollama.baseUrl) setOllamaUrlInput(json.ollama.baseUrl);
+        if (json.ollama.chatModel) setOllamaModelInput(json.ollama.chatModel);
+      }
     }
   }, [setEngine]);
+
+  async function saveOllamaConfig(clear = false) {
+    setSavingOllama(true);
+    setOllamaMsg(null);
+    const baseUrl = clear ? '' : ollamaUrlInput.trim();
+    const chatModel = clear ? '' : ollamaModelInput.trim();
+    try {
+      const res = await fetch('/api/models', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'ollama', baseUrl, chatModel }),
+      });
+      const json = (await res.json()) as {
+        error?: string;
+        engine?: EngineStatus;
+        ollama?: OllamaStatus;
+      };
+      if (!res.ok) {
+        setOllamaMsg({ ok: false, msg: json.error || 'Could not save Ollama URL.' });
+        return;
+      }
+      setSessionHeaderKey('ollama-url', baseUrl || null);
+      setSessionHeaderKey('ollama-model', chatModel || null);
+      if (json.engine) {
+        setEngine(json.engine);
+        setProviders(json.engine.providers);
+      }
+      if (json.ollama) {
+        setOllama(json.ollama);
+        setOllamaUrlInput(json.ollama.baseUrl || 'http://127.0.0.1:11434');
+        setOllamaModelInput(json.ollama.chatModel || 'llama3.2:3b');
+      }
+      setOllamaMsg({
+        ok: true,
+        msg: clear
+          ? 'Reset to server environment defaults.'
+          : json.ollama?.live
+            ? `Saved & connected to Ollama at ${json.ollama.baseUrl} (${json.ollama.latencyMs}ms).`
+            : `Saved Ollama Base URL (${json.ollama?.baseUrl || baseUrl}). Start Ollama locally or via "docker compose up --build" to connect.`,
+      });
+    } finally {
+      setSavingOllama(false);
+    }
+  }
 
   async function testOllama() {
     setTestingOllama(true);
@@ -95,7 +146,11 @@ export function DevModelsClient() {
       const res = await fetch('/api/models/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: 'ollama' }),
+        body: JSON.stringify({
+          provider: 'ollama',
+          baseUrl: ollamaUrlInput.trim() || undefined,
+          chatModel: ollamaModelInput.trim() || undefined,
+        }),
       });
       const json = (await res.json()) as { ok?: boolean; message?: string; ollama?: OllamaStatus };
       if (json.ollama) setOllama(json.ollama);
@@ -286,26 +341,40 @@ export function DevModelsClient() {
           </span>
         </div>
 
-        <div className="grid gap-2 text-xs sm:grid-cols-3">
-          <div className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
-            <p className="font-mono text-[10px] uppercase text-slate-500">Endpoint</p>
-            <p className="mt-0.5 truncate font-mono text-slate-200">
-              {ollama?.baseUrl || 'OLLAMA_BASE_URL not set'}
-            </p>
+        <div className="grid gap-3 text-xs sm:grid-cols-3">
+          <div className="sm:col-span-2">
+            <label htmlFor="ollama-base-url" className="block font-mono text-[10px] uppercase text-slate-400">
+              OLLAMA_BASE_URL
+            </label>
+            <input
+              id="ollama-base-url"
+              type="url"
+              value={ollamaUrlInput}
+              onChange={(e) => setOllamaUrlInput(e.target.value)}
+              placeholder="http://127.0.0.1:11434 or http://ollama:11434"
+              className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
+            />
           </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
-            <p className="font-mono text-[10px] uppercase text-slate-500">Chat Model</p>
-            <p className="mt-0.5 font-mono text-emerald-300">
-              {ollama?.chatModel || 'llama3.2:3b'}
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
-            <p className="font-mono text-[10px] uppercase text-slate-500">Embed Model</p>
-            <p className="mt-0.5 font-mono text-sky-300">
-              {ollama?.embedModel || 'all-minilm'}
-            </p>
+          <div>
+            <label htmlFor="ollama-chat-model" className="block font-mono text-[10px] uppercase text-slate-400">
+              OLLAMA_CHAT_MODEL
+            </label>
+            <input
+              id="ollama-chat-model"
+              type="text"
+              value={ollamaModelInput}
+              onChange={(e) => setOllamaModelInput(e.target.value)}
+              placeholder="llama3.2:3b"
+              className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-emerald-300 placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none"
+            />
           </div>
         </div>
+
+        <p className="font-mono text-[11px] text-slate-500">
+          Embed model: <span className="text-sky-300">{ollama?.embedModel || 'all-minilm'}</span> ·
+          Active endpoint:{' '}
+          <span className="text-slate-300">{ollama?.baseUrl || 'not configured'}</span>
+        </p>
 
         {ollama && ollama.installedModels.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
@@ -322,18 +391,39 @@ export function DevModelsClient() {
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={savingOllama}
+              onClick={() => void saveOllamaConfig(false)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+            >
+              {savingOllama ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+              Save Ollama URL
+            </button>
+            <button
+              type="button"
+              disabled={testingOllama}
+              onClick={() => void testOllama()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-200 hover:border-emerald-500/40 hover:text-emerald-300 disabled:opacity-50"
+            >
+              {testingOllama ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Cpu className="h-3.5 w-3.5" />}
+              Test Ollama
+            </button>
+            {providers.find((p) => p.id === 'ollama')?.source === 'session' && (
+              <button
+                type="button"
+                disabled={savingOllama}
+                onClick={() => void saveOllamaConfig(true)}
+                className="rounded-xl border border-slate-800 px-2.5 py-2 text-[11px] text-slate-400 hover:text-slate-200"
+              >
+                Reset
+              </button>
+            )}
+          </div>
           <code className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-emerald-300">
             docker compose up --build
           </code>
-          <button
-            type="button"
-            disabled={testingOllama}
-            onClick={() => void testOllama()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-emerald-500/40 hover:text-emerald-300 disabled:opacity-50"
-          >
-            {testingOllama ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Cpu className="h-3.5 w-3.5" />}
-            Test Ollama
-          </button>
         </div>
 
         {ollamaMsg && (

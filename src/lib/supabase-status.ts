@@ -4,6 +4,7 @@ export type SupabaseErrorKind =
   | 'timeout'
   | 'auth'
   | 'schema'
+  | 'maintenance'
   | 'http'
   | 'unknown';
 
@@ -25,6 +26,7 @@ function currentCooldownMs(): number {
 export function classifySupabaseError(message?: string, httpStatus?: number): SupabaseErrorKind {
   if (httpStatus === 401 || httpStatus === 403) return 'auth';
   if (httpStatus === 404) return 'schema';
+  if (httpStatus === 503 || httpStatus === 502 || httpStatus === 504) return 'maintenance';
   if (httpStatus && httpStatus >= 400) return 'http';
   const m = (message || '').toLowerCase();
   if (m.includes('timeout') || m.includes('timed out') || m.includes('aborted')) return 'timeout';
@@ -46,7 +48,7 @@ export function classifySupabaseError(message?: string, httpStatus?: number): Su
 }
 
 export function getSupabaseProjectRef(): string | undefined {
-  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const raw = (process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || '').trim();
   if (!raw) return undefined;
   try {
     const parsed = new URL(raw);

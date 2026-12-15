@@ -26,12 +26,20 @@ interface OverviewResponse {
     live: boolean;
     projectRef?: string;
     error?: string;
-    errorKind?: 'network-blocked' | 'timeout' | 'auth' | 'schema' | 'http' | 'unknown';
+    errorKind?:
+      | 'network-blocked'
+      | 'timeout'
+      | 'auth'
+      | 'schema'
+      | 'maintenance'
+      | 'http'
+      | 'unknown';
     hint?: string;
     lastCheckedAt?: string;
     nextRetryAt?: string;
     latencyMs: number;
   };
+  supabasePublic?: { url: string; anonKey: string } | null;
   counts: {
     students: number;
     developers: number;
@@ -64,21 +72,67 @@ export function DevOverviewClient() {
   const [data, setData] = useState<OverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [probing, setProbing] = useState(false);
+  const [browserSb, setBrowserSb] = useState<
+    | { state: 'idle' | 'checking' }
+    | { state: 'live'; status: number; latencyMs: number }
+    | { state: 'error'; detail: string }
+  >({ state: 'idle' });
+  const [isSandboxHost, setIsSandboxHost] = useState(false);
 
-  const load = useCallback(async (forceProbe = false) => {
-    if (forceProbe) setProbing(true);
-    else setLoading(true);
-    try {
-      const res = await fetch(`/api/dev/overview${forceProbe ? '?probe=1' : ''}`, {
-        cache: 'no-store',
-        credentials: 'same-origin',
-      });
-      if (res.ok) setData((await res.json()) as OverviewResponse);
-    } finally {
-      setLoading(false);
-      setProbing(false);
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      setIsSandboxHost(window.location.hostname.endsWith('.e2b.app'));
     }
   }, []);
+
+  const probeBrowserSupabase = useCallback(async (pub?: { url: string; anonKey: string } | null) => {
+    if (!pub?.url || !pub?.anonKey) {
+      setBrowserSb({ state: 'idle' });
+      return;
+    }
+    setBrowserSb({ state: 'checking' });
+    const started = performance.now();
+    try {
+      const res = await fetch(`${pub.url}/rest/v1/`, {
+        method: 'GET',
+        headers: { apikey: pub.anonKey, Accept: 'application/json' },
+        signal: AbortSignal.timeout(6000),
+        cache: 'no-store',
+      });
+      const latencyMs = Math.round(performance.now() - started);
+      if (res.ok) {
+        setBrowserSb({ state: 'live', status: res.status, latencyMs });
+      } else {
+        setBrowserSb({ state: 'error', detail: `HTTP ${res.status}` });
+      }
+    } catch {
+      setBrowserSb({ state: 'error', detail: 'unreachable from browser' });
+    }
+  }, []);
+
+  const load = useCallback(
+    async (forceProbe = false) => {
+      if (forceProbe) setProbing(true);
+      else setLoading(true);
+      try {
+        const res = await fetch(`/api/dev/overview${forceProbe ? '?probe=1' : ''}`, {
+          cache: 'no-store',
+          credentials: 'same-origin',
+        });
+        if (res.ok) {
+          const json = (await res.json()) as OverviewResponse;
+          setData(json);
+          if (json.supabasePublic) {
+            void probeBrowserSupabase(json.supabasePublic);
+          }
+        }
+      } finally {
+        setLoading(false);
+        setProbing(false);
+      }
+    },
+    [probeBrowserSupabase]
+  );
 
   useEffect(() => {
     void load(false);
@@ -143,12 +197,34 @@ export function DevOverviewClient() {
             )}
           </div>
           <p className="mt-2 font-mono text-lg font-semibold text-white">
-            {database.live ? 'LIVE' : database.configured ? 'OFFLINE FALLBACK' : 'LOCAL ONLY'}
+            {database.live
+              ? 'LIVE'
+              : !database.configured
+                ? 'NOT CONFIGURED'
+                : database.errorKind === 'network-blocked' && isSandboxHost
+                  ? 'SANDBOX BLOCKED'
+                  : database.errorKind === 'maintenance'
+                    ? 'MAINTENANCE (503)'
+                    : database.errorKind === 'auth'
+                      ? 'AUTH ERROR'
+                      : database.errorKind === 'schema'
+                        ? 'SCHEMA MISSING'
+                        : 'OFFLINE FALLBACK'}
           </p>
           <p className="mt-1 truncate font-mono text-[11px] text-slate-500">
             {database.projectRef ? `ref: ${database.projectRef}` : 'No project ref'} ·{' '}
             {database.latencyMs}ms
           </p>
+          {browserSb.state === 'live' && (
+            <p className="mt-0.5 font-mono text-[10px] text-emerald-400">
+              Browser → Supabase: LIVE ({browserSb.latencyMs}ms)
+            </p>
+          )}
+          {browserSb.state === 'error' && !database.live && (
+            <p className="mt-0.5 font-mono text-[10px] text-amber-400">
+              Browser → Supabase: {browserSb.detail}
+            </p>
+          )}
         </div>
 
         <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
@@ -195,6 +271,19 @@ export function DevOverviewClient() {
         </div>
       </div>
 
+      {!database.configured && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3.5 text-xs leading-relaxed text-amber-200 space-y-1.5">
+          <strong className="font-semibold text-amber-100">Supabase environment variables not set</strong>
+          <p>
+            Add <code className="font-mono text-emerald-300">NEXT_PUBLIC_SUPABASE_URL</code>,{' '}
+            <code className="font-mono text-emerald-300">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>, and{' '}
+            <code className="font-mono text-emerald-300">SUPABASE_SERVICE_ROLE_KEY</code> in{' '}
+            <code className="font-mono">.env.local</code> or Vercel Project Settings → Environment
+            Variables, then redeploy.
+          </p>
+        </div>
+      )}
+
       {!database.live && database.configured && (
         <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3.5 text-xs leading-relaxed text-amber-200 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -203,9 +292,11 @@ export function DevOverviewClient() {
                 ? 'Supabase Authentication Error'
                 : database.errorKind === 'schema'
                   ? 'Supabase Schema Missing'
-                  : database.errorKind === 'network-blocked'
-                    ? 'Supabase Egress Blocked by Sandbox Firewall'
-                    : 'Supabase Unreachable — Local Mirror Active'}
+                  : database.errorKind === 'maintenance'
+                    ? 'Supabase Temporary Maintenance (HTTP 503)'
+                    : database.errorKind === 'network-blocked'
+                      ? 'Supabase Egress Blocked by Preview Sandbox Firewall'
+                      : 'Supabase Unreachable — Local Mirror Active'}
             </strong>
             <span className="rounded bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] text-amber-100">
               {database.error || 'offline'}
@@ -216,6 +307,14 @@ export function DevOverviewClient() {
             {database.hint ||
               `Project ${database.projectRef} is configured, but could not be reached (${database.error || 'network error'}). Serving from .data/aitutor.json and .data/vector-store.json until connectivity returns.`}
           </p>
+          {browserSb.state === 'live' && (
+            <p className="text-emerald-300">
+              Verified directly from your browser: Supabase project{' '}
+              <code className="font-mono">{database.projectRef}</code> is online and responding (HTTP{' '}
+              {browserSb.status}, {browserSb.latencyMs}ms). Only this preview container&apos;s server-side
+              firewall blocks outbound HTTPS to <code className="font-mono">*.supabase.co</code>.
+            </p>
+          )}
           {database.errorKind === 'network-blocked' && (
             <p className="font-mono text-[11px] text-amber-100/90">
               Run outside the sandbox with open-source Ollama LLM:{' '}
@@ -331,14 +430,17 @@ export function DevOverviewClient() {
                   {vectorStats.edgeEmbedAvailable ? 'Deployed (JWT-gated)' : 'Not configured'}
                 </dd>
               </div>
-              <div className="flex justify-between py-2">
+              <div className="flex justify-between gap-2 py-2">
                 <dt className="text-slate-400">Ollama (open-source LLM)</dt>
-                <dd className="font-mono text-slate-200">
+                <dd className="text-right font-mono text-slate-200">
                   {ollama?.live
                     ? `LIVE · ${ollama.chatModel} (${ollama.latencyMs}ms)`
                     : ollama?.configured
                       ? `OFFLINE · ${ollama.baseUrl}`
-                      : 'Not configured (set OLLAMA_BASE_URL)'}
+                      : 'Not configured'}{' '}
+                  <Link href="/dev/models" className="text-emerald-400 hover:underline">
+                    Configure
+                  </Link>
                 </dd>
               </div>
               <div className="flex justify-between py-2">

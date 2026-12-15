@@ -2,28 +2,86 @@ import type { EngineStatus, ProviderConfigStatus } from '@/types';
 import { maskApiKey, type CloudProviderKey, type ResolvedApiKeys } from './api-keys';
 import { getSupabaseConnectivity } from './supabase-status';
 
+export function getSupabaseUrl(): string | undefined {
+  const raw = (
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    process.env.SUPABASE_URL ||
+    ''
+  )
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .replace(/\/+$/, '');
+  if (!raw || !/^https?:\/\//i.test(raw)) return undefined;
+  return raw;
+}
+
+export function getSupabaseAnonKey(): string | undefined {
+  const raw = (
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    ''
+  )
+    .trim()
+    .replace(/^['"]|['"]$/g, '');
+  return raw || undefined;
+}
+
+export function getSupabaseServiceRoleKey(): string | undefined {
+  const raw = (
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    ''
+  )
+    .trim()
+    .replace(/^['"]|['"]$/g, '');
+  return raw || undefined;
+}
+
 export function isSupabaseConfigured(): boolean {
-  return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()
-  );
+  return Boolean(getSupabaseUrl() && getSupabaseAnonKey());
 }
 
 export function isSupabaseServiceConfigured(): boolean {
-  return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
-      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
-  );
+  return Boolean(getSupabaseUrl() && getSupabaseServiceRoleKey());
 }
 
 export function isVercelRuntime(): boolean {
   return Boolean(process.env.VERCEL);
 }
 
+/**
+ * Validates and normalizes an Ollama server base URL (http/https only, blocks
+ * cloud instance metadata endpoints to prevent SSRF when set via dev UI).
+ */
+export function normalizeOllamaBaseUrl(raw?: string | null): string | undefined {
+  const trimmed = (raw ?? '').trim().replace(/^['"]|['"]$/g, '').replace(/\/+$/, '');
+  if (!trimmed) return undefined;
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return undefined;
+    if (u.username || u.password) return undefined;
+    const host = u.hostname.toLowerCase();
+    if (
+      host === '169.254.169.254' ||
+      host === '100.100.100.200' ||
+      host === 'metadata.google.internal' ||
+      host === 'metadata.azure.internal' ||
+      host.startsWith('169.254.') ||
+      host.startsWith('[fe80:') ||
+      host.startsWith('fe80:') ||
+      host === '0.0.0.0'
+    ) {
+      return undefined;
+    }
+    return `${u.protocol}//${u.host}${u.pathname === '/' ? '' : u.pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return undefined;
+  }
+}
+
 export function getOllamaBaseUrl(): string | undefined {
-  const raw = process.env.OLLAMA_BASE_URL?.trim();
-  if (!raw) return undefined;
-  return raw.replace(/\/+$/, '');
+  return normalizeOllamaBaseUrl(process.env.OLLAMA_BASE_URL);
 }
 
 export function getOllamaChatModel(): string {
@@ -64,6 +122,18 @@ export function buildEngineStatus(
     openrouter: keys.openrouter ? 'env' : 'none',
   };
 
+  const effectiveOllamaUrl = normalizeOllamaBaseUrl(keys.ollamaBaseUrl) || getOllamaBaseUrl();
+  const effectiveOllamaModel = keys.ollamaChatModel?.trim() || getOllamaChatModel();
+  const ollamaSource: 'session' | 'env' | 'none' = normalizeOllamaBaseUrl(keys.ollamaBaseUrl)
+    ? keys.ollamaBaseUrl !== getOllamaBaseUrl()
+      ? 'session'
+      : getOllamaBaseUrl()
+        ? 'env'
+        : 'session'
+    : getOllamaBaseUrl()
+      ? 'env'
+      : 'none';
+
   const providers: ProviderConfigStatus[] = [
     {
       id: 'gemini',
@@ -100,9 +170,9 @@ export function buildEngineStatus(
     {
       id: 'ollama',
       name: 'Ollama (Open-Source LLM)',
-      configured: Boolean(getOllamaBaseUrl()),
-      source: getOllamaBaseUrl() ? 'env' : 'none',
-      maskedKey: getOllamaBaseUrl(),
+      configured: Boolean(effectiveOllamaUrl),
+      source: ollamaSource,
+      maskedKey: effectiveOllamaUrl,
       supports: { text: true, image: false, video: 'caption', audio: 'transcript' },
     },
     {
@@ -187,12 +257,11 @@ export function buildEngineStatus(
       providers,
     };
   }
-  if (getOllamaBaseUrl()) {
-    const chatModel = getOllamaChatModel();
+  if (effectiveOllamaUrl) {
     return {
       aiProvider: 'ollama',
-      aiLabel: `Ollama (${chatModel})`,
-      aiDescription: `Free self-hosted open-source LLM (${chatModel}) grounded strictly in your textbooks.`,
+      aiLabel: `Ollama (${effectiveOllamaModel})`,
+      aiDescription: `Free self-hosted open-source LLM (${effectiveOllamaModel}) grounded strictly in your textbooks.`,
       ...baseStorage,
       multimodalCloud: false,
       providers,

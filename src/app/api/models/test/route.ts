@@ -2,11 +2,14 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireDeveloper } from '@/lib/auth';
 import { resolveApiKeys } from '@/lib/api-keys';
+import { normalizeOllamaBaseUrl } from '@/lib/env';
 import { probeOllama, testProviderConnection } from '@/lib/rag/llm';
 
 const schema = z.object({
   provider: z.enum(['gemini', 'openai', 'anthropic', 'openrouter', 'ollama']),
   apiKey: z.string().max(400).optional(),
+  baseUrl: z.string().max(300).optional(),
+  chatModel: z.string().max(120).optional(),
 });
 
 export async function POST(req: Request) {
@@ -19,14 +22,28 @@ export async function POST(req: Request) {
     if (!parsed.success) {
       return NextResponse.json({ error: 'Invalid test request.' }, { status: 400 });
     }
+    const { keys } = await resolveApiKeys(req);
+
     if (parsed.data.provider === 'ollama') {
-      const status = await probeOllama();
+      const requestedUrl = parsed.data.baseUrl?.trim();
+      if (requestedUrl && !normalizeOllamaBaseUrl(requestedUrl)) {
+        return NextResponse.json(
+          { ok: false, message: 'Invalid Ollama Base URL. Use http:// or https://.' },
+          { status: 400 }
+        );
+      }
+      const targetUrl = requestedUrl
+        ? normalizeOllamaBaseUrl(requestedUrl)
+        : keys.ollamaBaseUrl;
+      const targetModel = parsed.data.chatModel?.trim() || keys.ollamaChatModel;
+      const status = await probeOllama(targetUrl, targetModel);
       if (!status.configured) {
         return NextResponse.json(
           {
             ok: false,
             ollama: status,
-            message: 'OLLAMA_BASE_URL is not set. Run "docker compose up --build" or set OLLAMA_BASE_URL=http://127.0.0.1:11434.',
+            message:
+              'Enter an Ollama Base URL (e.g. http://127.0.0.1:11434) or run "docker compose up --build".',
           },
           { status: 400 }
         );
@@ -36,7 +53,7 @@ export async function POST(req: Request) {
           {
             ok: false,
             ollama: status,
-            message: `Could not reach Ollama at ${status.baseUrl} (${status.error || 'offline'}).`,
+            message: `Could not reach Ollama at ${status.baseUrl} (${status.error || 'offline'}). Start Ollama locally ("ollama serve") or via "docker compose up --build".`,
           },
           { status: 400 }
         );
@@ -49,12 +66,11 @@ export async function POST(req: Request) {
         ollama: status,
         message:
           missing.length === 0
-            ? `Connected to Ollama (${status.latencyMs}ms). Models ready: ${status.chatModel}, ${status.embedModel}.`
+            ? `Connected to Ollama at ${status.baseUrl} (${status.latencyMs}ms). Models ready: ${status.chatModel}, ${status.embedModel}.`
             : `Connected to Ollama (${status.latencyMs}ms), but pull missing model(s): ollama pull ${missing.join(' && ollama pull ')}.`,
       });
     }
 
-    const { keys } = await resolveApiKeys(req);
     const keyToTest = parsed.data.apiKey?.trim() || keys[parsed.data.provider] || '';
     const result = await testProviderConnection(
       parsed.data.provider,

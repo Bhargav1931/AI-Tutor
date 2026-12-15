@@ -192,6 +192,14 @@ export function installAuthFetchPatch(): void {
         headers.set(`x-bs-key-${p}`, k);
       }
     }
+    const ollamaUrl = getSessionHeaderKey('ollama-url');
+    if (ollamaUrl && !headers.has('x-bs-ollama-url')) {
+      headers.set('x-bs-ollama-url', ollamaUrl);
+    }
+    const ollamaModel = getSessionHeaderKey('ollama-model');
+    if (ollamaModel && !headers.has('x-bs-ollama-model')) {
+      headers.set('x-bs-ollama-model', ollamaModel);
+    }
 
     return nativeFetch(input, {
       ...init,
