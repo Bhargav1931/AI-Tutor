@@ -364,3 +364,77 @@ export interface EngineStatus {
   multimodalCloud: boolean;
   providers: ProviderConfigStatus[];
 }
+
+export type BoardTheme = 'chalkboard' | 'whiteboard' | 'paper';
+export type BoardLayout = 'big-picture' | 'flow' | 'cycle' | 'breakdown';
+export type BoardTone = 'primary' | 'amber' | 'sky' | 'rose' | 'neutral';
+
+export interface BoardNodeElement {
+  id: string;
+  kind: 'box' | 'ellipse' | 'sticky' | 'formula' | 'banner' | 'header' | 'badge' | 'divider';
+  step: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  label: string;
+  sublabel?: string;
+  eyebrow?: string;
+  detail?: string;
+  tone: BoardTone;
+  rotate?: number;
+  badgeText?: string;
+  citationIndex?: number;
+  seed: number;
+}
+
+export interface BoardArrowElement {
+  id: string;
+  kind: 'arrow';
+  step: number;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  cx: number;
+  cy: number;
+  label?: string;
+  tone: BoardTone;
+  dashed?: boolean;
+  seed: number;
+}
+
+export type BoardElement = BoardNodeElement | BoardArrowElement;
+
+export interface BoardStep {
+  step: number;
+  title: string;
+  shortTitle: string;
+  narration: string;
+  takeaway: string;
+}
+
+export interface ConceptBoard {
+  id: string;
+  topic: string;
+  title: string;
+  oneLiner: string;
+  standard: number;
+  standardTierLabel: string;
+  subjectSlug: SubjectSlug | 'all';
+  subjectName: string;
+  layout: BoardLayout;
+  width: number;
+  height: number;
+  steps: BoardStep[];
+  elements: BoardElement[];
+  roughAnalogy?: string;
+  formula?: string;
+  commonMistake?: { myth: string; truth: string };
+  bottomLine: string;
+  citations: Citation[];
+  grounded: boolean;
+  engineLabel: string;
+  followUps: string[];
+  createdAt: string;
+}

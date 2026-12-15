@@ -16,6 +16,7 @@ import {
   Loader2,
   MessageSquareText,
   Mic,
+  Presentation,
   RefreshCw,
   Upload,
 } from 'lucide-react';
@@ -153,6 +154,13 @@ export function DashboardClient({
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Link
+              href="/board"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-forest-border bg-forest-tint px-3.5 py-2 text-xs font-semibold text-forest transition hover:bg-forest hover:text-white"
+            >
+              <Presentation className="h-3.5 w-3.5" />
+              AI Board
+            </Link>
             <Link
               href="/records"
               title={`Student database backend: ${engine.storageLabel}`}

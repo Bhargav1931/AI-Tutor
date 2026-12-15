@@ -78,6 +78,36 @@
   transform: rotateY(180deg);
 }
 
+/* AI Concept Board chalk/marker reveal animations */
+@keyframes bs-pop-in {
+  from {
+    opacity: 0;
+    transform-origin: center;
+    filter: blur(1px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@keyframes bs-sketch-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.bs-pop-in {
+  animation: bs-pop-in 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bs-sketch-in {
+  animation: bs-sketch-in 0.42s ease-out both;
+}
+
 /* Subtle architectural grid for auth panel */
 .bg-scholar-grid {
   background-image:
