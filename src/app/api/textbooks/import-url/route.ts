@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { getRequestUser } from '@/lib/auth';
 import { addUploadedChapter, getAllChaptersForUser } from '@/lib/store';
 import { chunkChapter, parseUploadedTextToChapter } from '@/lib/rag/chunker';
+import { upsertChapterVectors } from '@/lib/rag/vector-store';
 import { ALL_SUBJECT_SLUGS } from '@/lib/subjects';
 import { fetchAndExtractTextbookUrl } from '@/lib/url-import';
 import type { SubjectSlug } from '@/types';
@@ -79,12 +80,14 @@ export async function POST(req: Request) {
 
     await addUploadedChapter(chapter);
     const chunks = chunkChapter(chapter);
+    const vec = await upsertChapterVectors(chapter, chunks);
 
     return NextResponse.json(
       {
         chapter: { ...chapter, chunkCount: chunks.length, completed: false },
         chunkCount: chunks.length,
         sectionCount: chapter.sections.length,
+        indexedVectors: vec.upserted,
         detectedType: extracted.detectedType,
       },
       { status: 201 }

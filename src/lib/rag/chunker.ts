@@ -206,7 +206,12 @@ function splitIntoOverlappingWindows(text: string, maxChars = 720, overlap = 130
   return windows;
 }
 
+const chapterChunkCache = new WeakMap<TextbookChapter, TextbookChunk[]>();
+
 export function chunkChapter(chapter: TextbookChapter): TextbookChunk[] {
+  const cached = chapterChunkCache.get(chapter);
+  if (cached) return cached;
+
   const chunks: TextbookChunk[] = [];
   let globalIdx = 0;
 
@@ -256,6 +261,7 @@ export function chunkChapter(chapter: TextbookChapter): TextbookChunk[] {
     }
   }
 
+  chapterChunkCache.set(chapter, chunks);
   return chunks;
 }
 

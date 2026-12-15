@@ -199,7 +199,15 @@ export default async function HomePage() {
       <footer className="border-t border-paper-border bg-white py-8">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 text-xs text-ink-muted sm:px-6 lg:px-8">
           <Logo />
-          <p>Class 1–12 textbook study workspace with page citations.</p>
+          <div className="flex flex-wrap items-center gap-4">
+            <p>Class 1–12 textbook study workspace with page citations.</p>
+            <Link
+              href={user?.role === 'developer' ? '/dev' : '/dev/login'}
+              className="rounded-lg border border-paper-border px-2.5 py-1 font-medium text-ink-secondary transition hover:border-slate-400 hover:text-ink"
+            >
+              Developer Portal
+            </Link>
+          </div>
         </div>
       </footer>
     </div>

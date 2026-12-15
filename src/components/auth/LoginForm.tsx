@@ -206,6 +206,12 @@ export function LoginForm() {
           Create a student account
         </Link>
       </p>
+      <p className="text-center text-xs text-ink-muted">
+        Managing textbooks, vectors, or API keys?{' '}
+        <Link href="/dev/login" className="font-semibold text-ink-secondary hover:text-ink hover:underline">
+          Developer Console sign in
+        </Link>
+      </p>
       <p className="text-center text-[11px] text-ink-muted">
         Using an embedded preview?{' '}
         <a

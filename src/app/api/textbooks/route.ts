@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getRequestUser } from '@/lib/auth';
 import { getAllChaptersForUser } from '@/lib/store';
 import { chunkChapter } from '@/lib/rag/chunker';
-import { retrieveChunks } from '@/lib/rag/retriever';
+import { retrieveChunksHybrid } from '@/lib/rag/retriever';
 import type { SubjectSlug } from '@/types';
 
 export async function GET(req: Request) {
@@ -34,15 +34,16 @@ export async function GET(req: Request) {
     completed: user.completedChapterIds.includes(ch.id),
   }));
 
-  let searchHits: ReturnType<typeof retrieveChunks>['citations'] = [];
+  let searchHits: Awaited<ReturnType<typeof retrieveChunksHybrid>>['citations'] = [];
   if (query.length >= 2) {
     const std = stdParam && stdParam !== 'all' ? parseInt(stdParam, 10) : user.standard;
-    const retrieval = retrieveChunks({
+    const retrieval = await retrieveChunksHybrid({
       chapters: allChapters,
       query,
       standard: Number.isNaN(std) ? user.standard : std,
       subjectSlug: (subjectParam === 'all' ? 'all' : subjectParam) as SubjectSlug | 'all',
       includeOtherStandards: stdParam === 'all' || !stdParam,
+      userId: user.id,
       topK: 8,
     });
     searchHits = retrieval.citations;

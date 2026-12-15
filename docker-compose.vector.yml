@@ -1,0 +1,28 @@
+# Optional 100% free, open-source, self-hosted vector & embedding stack.
+# Start with: docker compose -f docker-compose.vector.yml up -d
+# Then point .env.local at QDRANT_URL=http://127.0.0.1:6333 and OLLAMA_BASE_URL=http://127.0.0.1:11434
+# (Or skip Docker completely and use the hosted Supabase pgvector DB + `fastembed` gte-small.)
+
+services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: bookspark-qdrant
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
+    volumes:
+      - qdrant_storage:/qdrant/storage
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: bookspark-ollama
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+
+volumes:
+  qdrant_storage:
+  ollama_models:

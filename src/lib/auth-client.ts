@@ -207,7 +207,8 @@ export function installAuthFetchPatch(): void {
  */
 export async function completeClientLogin(
   token: string | undefined,
-  spaNavigate?: (href: string) => void
+  spaNavigate?: (href: string) => void,
+  destination = '/dashboard'
 ): Promise<void> {
   // 1. Check whether the browser accepted the HttpOnly cookie natively
   try {
@@ -217,7 +218,7 @@ export async function completeClientLogin(
     });
     if (checkRes.ok) {
       clearFallbackToken();
-      window.location.assign('/dashboard');
+      window.location.assign(destination);
       return;
     }
   } catch {
@@ -228,13 +229,13 @@ export async function completeClientLogin(
   if (token) {
     setFallbackToken(token);
     installAuthFetchPatch();
-    const target = `/dashboard#bs_auth=${encodeURIComponent(token)}`;
+    const target = `${destination}#bs_auth=${encodeURIComponent(token)}`;
     if (spaNavigate) {
       // Keep memoryToken alive via client-side App Router transition
       spaNavigate(target);
       // Hard fallback in case RSC navigation stalls
       window.setTimeout(() => {
-        if (!window.location.pathname.startsWith('/dashboard')) {
+        if (!window.location.pathname.startsWith(destination)) {
           window.location.assign(target);
         }
       }, 1500);
@@ -244,5 +245,5 @@ export async function completeClientLogin(
     return;
   }
 
-  window.location.assign('/dashboard');
+  window.location.assign(destination);
 }

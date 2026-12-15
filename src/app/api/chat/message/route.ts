@@ -12,7 +12,7 @@ import {
   incrementQuestionsAsked,
   saveConversation,
 } from '@/lib/store';
-import { retrieveChunks } from '@/lib/rag/retriever';
+import { retrieveChunksHybrid } from '@/lib/rag/retriever';
 import { enrichAttachmentsBeforeRetrieval, generateTutorAnswer } from '@/lib/rag/llm';
 import type { ChatMessage, MessageAttachment, SubjectSlug } from '@/types';
 import { truncate } from '@/lib/utils';
@@ -177,13 +177,14 @@ export async function POST(req: Request) {
       .join(' ')
       .trim();
 
-    const retrieval = retrieveChunks({
+    const retrieval = await retrieveChunksHybrid({
       chapters,
       query: retrievalQuery || pinnedChapter?.title || 'summary',
       standard: activeStandard,
       subjectSlug: conversation.subjectSlug,
       chapterId: pinnedChapter?.id,
       includeOtherStandards,
+      userId: user.id,
       topK: 4,
     });
 

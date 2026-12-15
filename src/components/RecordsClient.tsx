@@ -3,36 +3,30 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  AlertCircle,
+  ArrowRight,
+  Award,
   Bookmark,
   BookOpen,
   CheckCircle2,
-  Database,
-  Download,
-  ExternalLink,
+  Flame,
   FolderUp,
-  Globe,
   Loader2,
-  MessageSquare,
+  MessageSquareText,
   RefreshCw,
-  Trash2,
-  UserCheck,
 } from 'lucide-react';
 import type { SafeUser, SubjectSlug } from '@/types';
-import { ANSWER_MODES, formatStandard } from '@/lib/standards';
+import { formatStandard } from '@/lib/standards';
 import { getSubjectMeta } from '@/lib/subjects';
 import { formatRelativeTime } from '@/lib/utils';
 
-type OverviewData = {
+interface OverviewPayload {
   student: SafeUser;
-  backend: {
-    storageProvider: 'supabase' | 'supabase-offline' | 'local' | 'vercel-tmp';
-    storageLabel: string;
-    supabaseConfigured: boolean;
-    supabaseLive: boolean;
-    supabaseProjectRef?: string;
-    supabaseError?: string;
-    tables: Array<{ name: string; label: string; count: number }>;
+  summary: {
+    totalChapters: number;
+    completedCount: number;
+    uploadedCount: number;
+    conversationCount: number;
+    noteCount: number;
   };
   subjectProgress: Array<{
     slug: SubjectSlug;
@@ -56,8 +50,6 @@ type OverviewData = {
     bookTitle: string;
     subjectSlug: SubjectSlug;
     standard: number;
-    sourceKind: string;
-    sourceUrl?: string;
     pageRange: string;
     chunkCount: number;
     createdAt: string;
@@ -70,7 +62,6 @@ type OverviewData = {
     chapterTitle?: string;
     messageCount: number;
     updatedAt: string;
-    createdAt: string;
   }>;
   notes: Array<{
     id: string;
@@ -81,532 +72,292 @@ type OverviewData = {
     flashcardCount: number;
     createdAt: string;
   }>;
-};
-
-type TabId = 'overview' | 'textbooks' | 'chats' | 'notes';
+}
 
 export function RecordsClient() {
-  const [data, setData] = useState<OverviewData | null>(null);
+  const [data, setData] = useState<OverviewPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [probing, setProbing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<TabId>('overview');
 
-  const loadOverview = useCallback(async (forceProbe = false) => {
-    if (forceProbe) setProbing(true);
-    else setLoading(true);
+  const load = useCallback(async () => {
+    setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/student/overview${forceProbe ? '?probe=1' : ''}`, {
+      const res = await fetch('/api/student/overview', {
         cache: 'no-store',
         credentials: 'same-origin',
       });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(body.error || `Failed to load student database (HTTP ${res.status})`);
-      }
-      const json = (await res.json()) as OverviewData;
-      setData(json);
+      if (!res.ok) throw new Error('Could not load your progress.');
+      setData((await res.json()) as OverviewPayload);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load student database.');
+      setError(err instanceof Error ? err.message : 'Something went wrong.');
     } finally {
       setLoading(false);
-      setProbing(false);
     }
   }, []);
 
   useEffect(() => {
-    loadOverview(false);
-  }, [loadOverview]);
-
-  function handleExportJson() {
-    if (!data) return;
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `bookspark-student-${data.student.id}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  async function handleDeleteChapter(id: string) {
-    const res = await fetch(`/api/textbooks/${id}`, { method: 'DELETE' });
-    if (res.ok) loadOverview(false);
-  }
-
-  async function handleDeleteChat(id: string) {
-    const res = await fetch(`/api/chat/conversations/${id}`, { method: 'DELETE' });
-    if (res.ok) loadOverview(false);
-  }
-
-  async function handleDeleteNote(id: string) {
-    const res = await fetch(`/api/notes/${id}`, { method: 'DELETE' });
-    if (res.ok) loadOverview(false);
-  }
+    void load();
+  }, [load]);
 
   if (loading && !data) {
     return (
-      <div className="mx-auto flex max-w-5xl flex-col items-center justify-center gap-3 px-4 py-20 text-center">
+      <div className="flex min-h-[50vh] items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin text-forest" />
-        <p className="text-sm text-ink-secondary">Loading your student database records…</p>
       </div>
     );
   }
 
-  if (error && !data) {
+  if (error || !data) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-16">
-        <div className="space-y-3 rounded-2xl border border-red-200 bg-red-50/80 p-6 text-center">
-          <AlertCircle className="mx-auto h-6 w-6 text-red-700" />
-          <h2 className="font-serif text-lg font-semibold text-ink">
-            Could not load student records
-          </h2>
-          <p className="text-xs text-red-800">{error}</p>
-          <button
-            type="button"
-            onClick={() => loadOverview(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-forest px-4 py-2 text-xs font-semibold text-white hover:bg-forest-hover"
-          >
-            <RefreshCw className="h-3.5 w-3.5" /> Retry
-          </button>
-        </div>
+      <div className="mx-auto max-w-2xl rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
+        <p className="text-sm font-medium text-red-800">{error || 'Unable to load progress.'}</p>
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-forest px-4 py-2 text-xs font-semibold text-white"
+        >
+          <RefreshCw className="h-3.5 w-3.5" /> Try again
+        </button>
       </div>
     );
   }
 
-  if (!data) return null;
-
-  const { student, backend } = data;
-  const quizAccuracy =
-    student.quizTotalSum > 0 ? Math.round((student.quizScoreSum / student.quizTotalSum) * 100) : null;
-  const preferredModeLabel =
-    ANSWER_MODES.find((m) => m.id === student.preferredMode)?.label ?? student.preferredMode;
-  const supabaseDashboardUrl = backend.supabaseProjectRef
-    ? `https://supabase.com/dashboard/project/${backend.supabaseProjectRef}/editor`
-    : null;
-
-  const isLiveSupabase = backend.storageProvider === 'supabase' && backend.supabaseLive;
-  const isOfflineSupabase = backend.storageProvider === 'supabase-offline';
+  const { student, subjectProgress, completedChapters, uploadedChapters, conversations, notes } =
+    data;
+  const accuracy =
+    student.quizTotalSum > 0
+      ? Math.round((student.quizScoreSum / student.quizTotalSum) * 100)
+      : null;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-      {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mx-auto max-w-5xl space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-serif text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            My Records
-          </h1>
+          <h1 className="font-serif text-3xl font-semibold tracking-tight text-ink">My Progress</h1>
           <p className="mt-1 text-sm text-ink-secondary">
-            Your progress, uploaded chapters, chats, and saved notes.
+            {student.name} · {formatStandard(student.standard)} · {student.board}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => loadOverview(true)}
-            disabled={probing}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-paper-strong bg-white px-3.5 py-2 text-xs font-semibold text-ink hover:bg-paper-linen disabled:opacity-60"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${probing ? 'animate-spin' : ''}`} />
-            {probing ? 'Refreshing…' : 'Refresh'}
-          </button>
-          <button
-            type="button"
-            onClick={handleExportJson}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-forest px-3.5 py-2 text-xs font-semibold text-white hover:bg-forest-hover"
-          >
-            <Download className="h-3.5 w-3.5" /> Export JSON
-          </button>
+        <button
+          type="button"
+          onClick={() => void load()}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-paper-border bg-white px-3.5 py-2 text-xs font-semibold text-ink shadow-soft transition hover:border-forest-border hover:text-forest disabled:opacity-50"
+        >
+          <RefreshCw className={loading ? 'h-3.5 w-3.5 animate-spin' : 'h-3.5 w-3.5'} />
+          Refresh
+        </button>
+      </header>
+
+      {/* Summary metrics */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-2xl border border-paper-border bg-white p-4 shadow-soft">
+          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+          <p className="mt-2 font-serif text-2xl font-semibold text-ink">
+            {completedChapters.length}
+          </p>
+          <p className="text-xs text-ink-muted">Chapters finished</p>
+        </div>
+        <div className="rounded-2xl border border-paper-border bg-white p-4 shadow-soft">
+          <MessageSquareText className="h-4 w-4 text-forest" />
+          <p className="mt-2 font-serif text-2xl font-semibold text-ink">
+            {student.questionsAsked}
+          </p>
+          <p className="text-xs text-ink-muted">Questions asked</p>
+        </div>
+        <div className="rounded-2xl border border-paper-border bg-white p-4 shadow-soft">
+          <Award className="h-4 w-4 text-ochre" />
+          <p className="mt-2 font-serif text-2xl font-semibold text-ink">
+            {accuracy !== null ? `${accuracy}%` : '—'}
+          </p>
+          <p className="text-xs text-ink-muted">
+            {student.quizzesTaken} {student.quizzesTaken === 1 ? 'quiz' : 'quizzes'} taken
+          </p>
+        </div>
+        <div className="rounded-2xl border border-paper-border bg-white p-4 shadow-soft">
+          <Flame className="h-4 w-4 text-amber-600" />
+          <p className="mt-2 font-serif text-2xl font-semibold text-ink">
+            {student.streakDays} {student.streakDays === 1 ? 'day' : 'days'}
+          </p>
+          <p className="text-xs text-ink-muted">Study streak</p>
         </div>
       </div>
 
-      {error && (
-        <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800">
-          <AlertCircle className="h-4 w-4 shrink-0" /> {error}
+      {/* Subject Progress */}
+      <section className="rounded-2xl border border-paper-border bg-white p-5 shadow-soft">
+        <div className="flex items-center justify-between">
+          <h2 className="font-serif text-lg font-semibold text-ink">
+            {formatStandard(student.standard)} Subjects
+          </h2>
+          <Link href="/subjects" className="text-xs font-semibold text-forest hover:underline">
+            Browse all
+          </Link>
         </div>
-      )}
-
-      {/* Storage Status */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-paper-border bg-white px-4 py-3 text-xs">
-        <div className="flex items-center gap-2">
-          <Database className={`h-4 w-4 ${isLiveSupabase ? 'text-emerald-600' : 'text-ink-muted'}`} />
-          <span className="font-medium text-ink">
-            {isLiveSupabase
-              ? 'Synced with cloud database'
-              : isOfflineSupabase
-                ? 'Saved locally (cloud sync available when deployed)'
-                : 'Saved locally'}
-          </span>
-        </div>
-        {supabaseDashboardUrl && (
-          <a
-            href={supabaseDashboardUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 font-medium text-ink-secondary hover:text-forest"
-          >
-            Open database <ExternalLink className="h-3 w-3" />
-          </a>
-        )}
-      </div>
-
-      {/* Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-paper-border pb-2">
-        {(
-          [
-            { id: 'overview', label: 'Profile & Progress', icon: UserCheck },
-            { id: 'textbooks', label: `My Textbooks (${data.uploadedChapters.length})`, icon: FolderUp },
-            { id: 'chats', label: `Chat Records (${data.conversations.length})`, icon: MessageSquare },
-            { id: 'notes', label: `Saved Notes (${data.notes.length})`, icon: Bookmark },
-          ] as const
-        ).map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                active
-                  ? 'bg-forest text-white'
-                  : 'text-ink-secondary hover:bg-paper-linen hover:text-ink'
-              }`}
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {subjectProgress.map((sp) => (
+            <Link
+              key={sp.slug}
+              href={`/subjects/${sp.slug}`}
+              className="rounded-xl border border-paper-border bg-paper/60 p-3.5 transition hover:border-forest-border hover:bg-white"
             >
-              <Icon className="h-3.5 w-3.5" /> {item.label}
-            </button>
-          );
-        })}
+              <div className="flex items-center justify-between text-xs font-semibold text-ink">
+                <span>{sp.name}</span>
+                <span className="text-ink-muted">
+                  {sp.completed}/{sp.total}
+                </span>
+              </div>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-paper-muted">
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{ width: `${sp.percent}%`, backgroundColor: sp.accent }}
+                />
+              </div>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        {/* Recent Tutor Chats */}
+        <section className="rounded-2xl border border-paper-border bg-white p-5 shadow-soft">
+          <div className="flex items-center justify-between">
+            <h2 className="inline-flex items-center gap-2 font-serif text-lg font-semibold text-ink">
+              <MessageSquareText className="h-4 w-4 text-forest" /> Recent Chats
+            </h2>
+            <Link href="/tutor" className="text-xs font-semibold text-forest hover:underline">
+              Open tutor
+            </Link>
+          </div>
+          {conversations.length === 0 ? (
+            <p className="mt-4 text-xs text-ink-muted">
+              No tutor chats yet. Ask a question from your textbooks to get started.
+            </p>
+          ) : (
+            <ul className="mt-3 divide-y divide-paper-border">
+              {conversations.slice(0, 6).map((c) => (
+                <li key={c.id} className="py-2.5">
+                  <Link
+                    href={`/tutor?chat=${encodeURIComponent(c.id)}`}
+                    className="flex items-center justify-between gap-2 text-sm hover:text-forest"
+                  >
+                    <span className="min-w-0 flex-1 truncate font-medium text-ink">{c.title}</span>
+                    <span className="shrink-0 text-[11px] text-ink-muted">
+                      {formatRelativeTime(c.updatedAt)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* Saved Notes */}
+        <section className="rounded-2xl border border-paper-border bg-white p-5 shadow-soft">
+          <div className="flex items-center justify-between">
+            <h2 className="inline-flex items-center gap-2 font-serif text-lg font-semibold text-ink">
+              <Bookmark className="h-4 w-4 text-ochre" /> Saved Notes
+            </h2>
+            <Link href="/notes" className="text-xs font-semibold text-forest hover:underline">
+              View all
+            </Link>
+          </div>
+          {notes.length === 0 ? (
+            <p className="mt-4 text-xs text-ink-muted">
+              No saved notes yet. Bookmark any helpful answer to revise later.
+            </p>
+          ) : (
+            <ul className="mt-3 divide-y divide-paper-border">
+              {notes.slice(0, 6).map((n) => (
+                <li key={n.id} className="flex items-center justify-between gap-2 py-2.5 text-sm">
+                  <Link
+                    href="/notes"
+                    className="min-w-0 flex-1 truncate font-medium text-ink hover:text-forest"
+                  >
+                    {n.title}
+                  </Link>
+                  <span className="shrink-0 text-[11px] text-ink-muted">
+                    Class {n.standard} · {formatRelativeTime(n.createdAt)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
 
-      {/* Tab Content */}
-      {tab === 'overview' && (
-        <div className="grid gap-5 lg:grid-cols-12">
-          {/* Student Profile Row */}
-          <section className="rounded-2xl border border-paper-border bg-white p-5 shadow-card lg:col-span-5">
-            <div className="flex items-center justify-between">
-              <h2 className="font-serif text-lg font-semibold text-ink">Student Record</h2>
-              <Link
-                href="/profile"
-                className="text-xs font-semibold text-forest hover:underline"
-              >
-                Edit profile
-              </Link>
-            </div>
-            <dl className="mt-4 divide-y divide-paper-border text-xs">
-              {[
-                ['Student ID', student.id, true],
-                ['Full Name', student.name, false],
-                ['Email', student.email, false],
-                ['Standard', formatStandard(student.standard), false],
-                ['Board', student.board, false],
-                ['Preferred Style', preferredModeLabel, false],
-                ['Default AI Model', student.preferredModel || 'auto', true],
-                ['Study Streak', `${student.streakDays} day${student.streakDays === 1 ? '' : 's'}`, false],
-                ['Questions Asked', String(student.questionsAsked), false],
-                ['Quizzes Taken', `${student.quizzesTaken}${quizAccuracy !== null ? ` (${quizAccuracy}% avg)` : ''}`, false],
-                ['Chapters Completed', String(student.completedChapterIds.length), false],
-                ['Joined', new Date(student.createdAt).toLocaleDateString(), false],
-              ].map(([label, value, mono]) => (
-                <div key={String(label)} className="flex items-center justify-between gap-4 py-2">
-                  <dt className="text-ink-muted">{label}</dt>
-                  <dd
-                    className={`truncate text-right font-medium text-ink ${mono ? 'font-mono text-[11px]' : ''}`}
-                    title={String(value)}
-                  >
-                    {value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-
-          {/* Subject Mastery & Completed Chapters */}
-          <section className="space-y-5 lg:col-span-7">
-            <div className="rounded-2xl border border-paper-border bg-white p-5 shadow-card">
-              <div className="flex items-center justify-between">
-                <h2 className="font-serif text-lg font-semibold text-ink">
-                  {formatStandard(student.standard)} Subject Progress
-                </h2>
-                <Link href="/subjects" className="text-xs font-semibold text-forest hover:underline">
-                  Open textbooks
-                </Link>
-              </div>
-              <div className="mt-4 space-y-3">
-                {data.subjectProgress.map((s) => (
-                  <Link
-                    key={s.slug}
-                    href={`/subjects/${s.slug}`}
-                    className="block rounded-xl border border-paper-border bg-paper/50 p-3 transition hover:border-forest/40"
-                  >
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-ink">{s.name}</span>
-                      <span className="font-mono text-[11px] text-ink-secondary">
-                        {s.completed} / {s.total} chapters ({s.percent}%)
-                      </span>
-                    </div>
-                    <div className="mt-2 h-2 overflow-hidden rounded-full bg-paper-linen">
-                      <div
-                        className="h-full rounded-full transition-all"
-                        style={{ width: `${s.percent}%`, backgroundColor: s.accent }}
-                      />
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-paper-border bg-white p-5 shadow-card">
-              <h2 className="font-serif text-lg font-semibold text-ink">Completed Chapters</h2>
-              {data.completedChapters.length === 0 ? (
-                <p className="mt-2 text-xs text-ink-secondary">
-                  No chapters marked completed yet. Open any chapter in{' '}
-                  <Link href="/subjects" className="font-semibold text-forest hover:underline">
-                    Subjects
-                  </Link>{' '}
-                  and click &ldquo;Mark as read&rdquo;.
-                </p>
-              ) : (
-                <ul className="mt-3 divide-y divide-paper-border">
-                  {data.completedChapters.map((c) => (
-                    <li key={c.id} className="flex items-center justify-between gap-3 py-2 text-xs">
+      {/* Uploaded Chapters */}
+      <section className="rounded-2xl border border-paper-border bg-white p-5 shadow-soft">
+        <div className="flex items-center justify-between">
+          <h2 className="inline-flex items-center gap-2 font-serif text-lg font-semibold text-ink">
+            <FolderUp className="h-4 w-4 text-forest" /> My Uploaded Chapters
+          </h2>
+          <Link href="/library" className="text-xs font-semibold text-forest hover:underline">
+            Manage textbooks
+          </Link>
+        </div>
+        {uploadedChapters.length === 0 ? (
+          <p className="mt-4 text-xs text-ink-muted">
+            You have not added any personal textbook chapters yet. Upload a PDF, text file, or link
+            from the Textbooks page.
+          </p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-paper-border text-ink-muted">
+                <tr>
+                  <th className="py-2 pr-3 font-semibold">Chapter</th>
+                  <th className="py-2 pr-3 font-semibold">Subject</th>
+                  <th className="py-2 pr-3 font-semibold">Class</th>
+                  <th className="py-2 pr-3 font-semibold">Passages</th>
+                  <th className="py-2 font-semibold">Added</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-paper-border">
+                {uploadedChapters.map((c) => (
+                  <tr key={c.id}>
+                    <td className="py-2.5 pr-3 font-medium text-ink">
                       <Link
                         href={`/subjects/${c.subjectSlug}/${c.id}`}
-                        className="flex items-center gap-2 font-medium text-ink hover:text-forest"
+                        className="inline-flex items-center gap-1 hover:text-forest hover:underline"
                       >
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                        <span>{c.title}</span>
+                        {c.title} <ArrowRight className="h-3 w-3" />
                       </Link>
-                      <span className="shrink-0 font-mono text-[11px] text-ink-muted">
-                        Class {c.standard} · {c.pageRange}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </section>
-        </div>
-      )}
-
-      {tab === 'textbooks' && (
-        <div className="rounded-2xl border border-paper-border bg-white p-5 shadow-card">
-          <div className="flex items-center justify-between">
-            <h2 className="font-serif text-lg font-semibold text-ink">
-              Uploaded &amp; URL-Imported Textbooks
-            </h2>
-            <Link
-              href="/library"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-forest px-3 py-1.5 text-xs font-semibold text-white hover:bg-forest-hover"
-            >
-              <FolderUp className="h-3.5 w-3.5" /> Add textbook
-            </Link>
+                    </td>
+                    <td className="py-2.5 pr-3 text-ink-secondary">
+                      {getSubjectMeta(c.subjectSlug).shortName}
+                    </td>
+                    <td className="py-2.5 pr-3 text-ink-secondary">Class {c.standard}</td>
+                    <td className="py-2.5 pr-3 text-ink-secondary">{c.chunkCount}</td>
+                    <td className="py-2.5 text-ink-muted">{formatRelativeTime(c.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          {data.uploadedChapters.length === 0 ? (
-            <p className="mt-4 text-xs text-ink-secondary">
-              You haven&apos;t uploaded or imported any textbook chapters yet. Add a PDF, TXT/MD,
-              pasted notes, or web URL from the{' '}
-              <Link href="/library" className="font-semibold text-forest hover:underline">
-                Library
+        )}
+      </section>
+
+      {/* Completed Chapters */}
+      {completedChapters.length > 0 && (
+        <section className="rounded-2xl border border-paper-border bg-white p-5 shadow-soft">
+          <h2 className="inline-flex items-center gap-2 font-serif text-lg font-semibold text-ink">
+            <BookOpen className="h-4 w-4 text-emerald-600" /> Completed Chapters
+          </h2>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {completedChapters.map((ch) => (
+              <Link
+                key={ch.id}
+                href={`/subjects/${ch.subjectSlug}/${ch.id}`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/70 px-3 py-1 text-xs font-medium text-emerald-900 transition hover:bg-emerald-100"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                {ch.title}
+                <span className="text-emerald-700/80">· Cl.{ch.standard}</span>
               </Link>
-              .
-            </p>
-          ) : (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-paper-border text-[11px] uppercase tracking-wider text-ink-muted">
-                  <tr>
-                    <th className="py-2 pr-3">Chapter</th>
-                    <th className="py-2 pr-3">Class / Subject</th>
-                    <th className="py-2 pr-3">Source</th>
-                    <th className="py-2 pr-3">Sections</th>
-                    <th className="py-2 pr-3">Added</th>
-                    <th className="py-2 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-paper-border">
-                  {data.uploadedChapters.map((c) => (
-                    <tr key={c.id} className="hover:bg-paper/60">
-                      <td className="py-2.5 pr-3">
-                        <Link
-                          href={`/subjects/${c.subjectSlug}/${c.id}`}
-                          className="font-semibold text-ink hover:text-forest"
-                        >
-                          {c.title}
-                        </Link>
-                        <p className="text-[11px] text-ink-muted">{c.bookTitle}</p>
-                      </td>
-                      <td className="py-2.5 pr-3 text-ink-secondary">
-                        Class {c.standard} · {getSubjectMeta(c.subjectSlug).shortName}
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-paper-linen px-2 py-0.5 text-[10px] font-medium capitalize text-ink-secondary">
-                          {c.sourceKind === 'url' ? (
-                            <Globe className="h-2.5 w-2.5" />
-                          ) : (
-                            <BookOpen className="h-2.5 w-2.5" />
-                          )}
-                          {c.sourceKind}
-                        </span>
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono text-[11px] text-ink-secondary">
-                        {c.chunkCount}
-                      </td>
-                      <td className="py-2.5 pr-3 text-ink-muted">
-                        {formatRelativeTime(c.createdAt)}
-                      </td>
-                      <td className="py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteChapter(c.id)}
-                          className="rounded-lg p-1.5 text-ink-muted hover:bg-red-50 hover:text-red-700"
-                          title="Delete chapter"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      {tab === 'chats' && (
-        <div className="rounded-2xl border border-paper-border bg-white p-5 shadow-card">
-          <div className="flex items-center justify-between">
-            <h2 className="font-serif text-lg font-semibold text-ink">AI Tutor Chat History</h2>
-            <Link
-              href="/tutor"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-forest px-3 py-1.5 text-xs font-semibold text-white hover:bg-forest-hover"
-            >
-              <MessageSquare className="h-3.5 w-3.5" /> New chat
-            </Link>
+            ))}
           </div>
-          {data.conversations.length === 0 ? (
-            <p className="mt-4 text-xs text-ink-secondary">
-              No tutor chats saved yet. Ask your first question in the{' '}
-              <Link href="/tutor" className="font-semibold text-forest hover:underline">
-                AI Tutor
-              </Link>
-              .
-            </p>
-          ) : (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-paper-border text-[11px] uppercase tracking-wider text-ink-muted">
-                  <tr>
-                    <th className="py-2 pr-3">Title</th>
-                    <th className="py-2 pr-3">Scope</th>
-                    <th className="py-2 pr-3">Messages</th>
-                    <th className="py-2 pr-3">Updated</th>
-                    <th className="py-2 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-paper-border">
-                  {data.conversations.map((c) => (
-                    <tr key={c.id} className="hover:bg-paper/60">
-                      <td className="py-2.5 pr-3">
-                        <Link
-                          href={`/tutor?chat=${c.id}`}
-                          className="font-semibold text-ink hover:text-forest"
-                        >
-                          {c.title}
-                        </Link>
-                        {c.chapterTitle && (
-                          <p className="text-[11px] text-ink-muted">{c.chapterTitle}</p>
-                        )}
-                      </td>
-                      <td className="py-2.5 pr-3 text-ink-secondary">
-                        Class {c.standard} ·{' '}
-                        {c.subjectSlug === 'all' ? 'All subjects' : getSubjectMeta(c.subjectSlug).shortName}
-                      </td>
-                      <td className="py-2.5 pr-3 font-mono text-[11px] text-ink-secondary">
-                        {c.messageCount}
-                      </td>
-                      <td className="py-2.5 pr-3 text-ink-muted">
-                        {formatRelativeTime(c.updatedAt)}
-                      </td>
-                      <td className="py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteChat(c.id)}
-                          className="rounded-lg p-1.5 text-ink-muted hover:bg-red-50 hover:text-red-700"
-                          title="Delete conversation"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
-
-      {tab === 'notes' && (
-        <div className="rounded-2xl border border-paper-border bg-white p-5 shadow-card">
-          <div className="flex items-center justify-between">
-            <h2 className="font-serif text-lg font-semibold text-ink">Saved Study Notes</h2>
-            <Link href="/notes" className="text-xs font-semibold text-forest hover:underline">
-              Open full notes view
-            </Link>
-          </div>
-          {data.notes.length === 0 ? (
-            <p className="mt-4 text-xs text-ink-secondary">
-              No saved notes yet. Click &ldquo;Save note&rdquo; on any AI Tutor answer to bookmark it
-              here.
-            </p>
-          ) : (
-            <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-paper-border text-[11px] uppercase tracking-wider text-ink-muted">
-                  <tr>
-                    <th className="py-2 pr-3">Title</th>
-                    <th className="py-2 pr-3">Subject</th>
-                    <th className="py-2 pr-3">Format</th>
-                    <th className="py-2 pr-3">Flashcards</th>
-                    <th className="py-2 pr-3">Saved</th>
-                    <th className="py-2 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-paper-border">
-                  {data.notes.map((n) => (
-                    <tr key={n.id} className="hover:bg-paper/60">
-                      <td className="py-2.5 pr-3 font-semibold text-ink">{n.title}</td>
-                      <td className="py-2.5 pr-3 text-ink-secondary">
-                        Class {n.standard} ·{' '}
-                        {n.subjectSlug === 'all' ? 'General' : getSubjectMeta(n.subjectSlug).shortName}
-                      </td>
-                      <td className="py-2.5 pr-3 capitalize text-ink-secondary">{n.mode}</td>
-                      <td className="py-2.5 pr-3 font-mono text-[11px] text-ink-secondary">
-                        {n.flashcardCount}
-                      </td>
-                      <td className="py-2.5 pr-3 text-ink-muted">
-                        {formatRelativeTime(n.createdAt)}
-                      </td>
-                      <td className="py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteNote(n.id)}
-                          className="rounded-lg p-1.5 text-ink-muted hover:bg-red-50 hover:text-red-700"
-                          title="Delete note"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        </section>
       )}
     </div>
   );

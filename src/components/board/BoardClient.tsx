@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import {
   AlertCircle,
@@ -42,7 +43,10 @@ import {
   ConceptBoardCanvas,
   type ConceptBoardCanvasHandle,
 } from './ConceptBoardCanvas';
-import { VideoShelf } from '@/components/VideoShelf';
+const VideoShelf = dynamic(
+  () => import('@/components/VideoShelf').then((m) => m.VideoShelf),
+  { ssr: false }
+);
 
 interface ChapterSuggestion {
   id: string;
