@@ -6,6 +6,8 @@ import { buildEngineStatus } from '@/lib/env';
 import { MODEL_SELECTION_IDS } from '@/lib/models';
 import { recordQuizResult, toggleChapterCompleted, updateUserProfile } from '@/lib/store';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(req: Request) {
   const user = await getRequestUser(req);
   const { keys, sources } = await resolveApiKeys(req);

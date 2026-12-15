@@ -2,18 +2,20 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ArrowRight, ExternalLink, Eye, EyeOff, Loader2 } from 'lucide-react';
 import type { AnswerMode, BoardType } from '@/types';
 import { ALL_STANDARDS, ANSWER_MODES, BOARD_OPTIONS, getTierForStandard } from '@/lib/standards';
 import {
   clearFallbackToken,
+  completeClientLogin,
   getFallbackToken,
   installAuthFetchPatch,
-  setFallbackToken,
 } from '@/lib/auth-client';
 import { cn } from '@/lib/utils';
 
 export function SignupForm() {
+  const router = useRouter();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -27,6 +29,7 @@ export function SignupForm() {
   const tier = getTierForStandard(standard);
 
   useEffect(() => {
+    installAuthFetchPatch();
     const token = getFallbackToken();
     if (!token) return;
     fetch('/api/auth/me', {
@@ -35,11 +38,11 @@ export function SignupForm() {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((res) => {
-        if (res.ok) window.location.replace('/dashboard');
+        if (res.ok) router.replace(`/dashboard#bs_auth=${encodeURIComponent(token)}`);
         else clearFallbackToken();
       })
       .catch(() => undefined);
-  }, []);
+  }, [router]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -56,33 +59,14 @@ export function SignupForm() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, email, password, standard, board, preferredMode }),
       });
-      const data = (await res.json()) as { error?: string; token?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string; token?: string };
       if (!res.ok) {
         setError(data.error || 'Could not create account.');
         setLoading(false);
         return;
       }
 
-      // Verify cookie persistence; activate strict-iframe session fallback only if cookie was dropped
-      try {
-        const checkRes = await fetch('/api/auth/me', {
-          cache: 'no-store',
-          credentials: 'same-origin',
-        });
-        if (checkRes.ok) {
-          clearFallbackToken();
-          window.location.assign('/dashboard');
-          return;
-        }
-      } catch {
-        // continue
-      }
-
-      if (data.token) {
-        setFallbackToken(data.token);
-        installAuthFetchPatch();
-      }
-      window.location.assign('/dashboard');
+      await completeClientLogin(data.token, (href) => router.replace(href));
     } catch {
       setError('Network error while signing up. Please try again.');
       setLoading(false);
@@ -254,6 +238,17 @@ export function SignupForm() {
         <Link href="/login" className="font-semibold text-forest hover:underline">
           Log in
         </Link>
+      </p>
+      <p className="text-center text-[11px] text-ink-muted">
+        Using an embedded preview?{' '}
+        <a
+          href="/signup"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-0.5 text-ink-secondary hover:text-forest hover:underline"
+        >
+          Open Bookspark in a new tab <ExternalLink className="h-2.5 w-2.5" />
+        </a>
       </p>
     </div>
   );

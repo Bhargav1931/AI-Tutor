@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   CheckCircle2,
@@ -425,10 +426,20 @@ export function ProfileClient() {
             Storage: {engine.storageLabel}
           </div>
           <p className="mt-2 text-xs leading-relaxed text-ink-secondary">
-            {engine.storageProvider === 'vercel-tmp'
-              ? 'Running on Vercel temporary serverless storage (signed sessions survive cold starts). Add NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY and run supabase/migrations/001_init.sql for permanent cross-instance persistence.'
-              : 'Supabase migration is ready at supabase/migrations/001_init.sql. Add NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in .env.local or Vercel for durable Postgres storage.'}
+            {engine.storageProvider === 'supabase'
+              ? `Connected live to Supabase PostgreSQL${engine.supabaseProjectRef ? ` (${engine.supabaseProjectRef})` : ''}. Your profile, chapters, chats, and notes are persisted in PostgreSQL.`
+              : engine.storageProvider === 'supabase-offline'
+                ? `Supabase PostgreSQL${engine.supabaseProjectRef ? ` (${engine.supabaseProjectRef})` : ''} is provisioned and configured, but this preview sandbox blocks direct outbound calls to *.supabase.co — serving seamlessly from the local mirror here and syncing automatically on Vercel/local deploys.`
+                : engine.storageProvider === 'vercel-tmp'
+                  ? 'Running on Vercel temporary serverless storage (signed sessions survive cold starts). Add NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY in Vercel for permanent Supabase PostgreSQL persistence.'
+                  : 'Supabase migration is ready at supabase/migrations/001_init.sql. Add NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in .env.local or Vercel for durable PostgreSQL storage.'}
           </p>
+          <Link
+            href="/records"
+            className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-forest hover:underline"
+          >
+            View my student database records →
+          </Link>
         </div>
       </section>
     </div>

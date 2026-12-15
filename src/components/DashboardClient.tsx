@@ -1,19 +1,22 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  AlertCircle,
   ArrowRight,
   Award,
   BookCheck,
   BookOpen,
+  Database,
   Film,
   Flame,
   ImagePlus,
   Loader2,
   MessageSquareText,
   Mic,
+  RefreshCw,
   Upload,
 } from 'lucide-react';
 import type { AnswerMode, SubjectSlug, TextbookChapter } from '@/types';
@@ -48,36 +51,43 @@ export function DashboardClient({
   savedNoteCount: initialSavedNoteCount,
   needsHydration = false,
 }: DashboardClientProps) {
-  const { user } = useUser();
+  const { user, engine } = useUser();
   const router = useRouter();
   const [chapters, setChapters] = useState(initialChapters);
   const [recentChats, setRecentChats] = useState(initialRecentChats);
   const [savedNoteCount, setSavedNoteCount] = useState(initialSavedNoteCount);
   const [hydrating, setHydrating] = useState(needsHydration);
+  const [hydrateError, setHydrateError] = useState<string | null>(null);
   const [quickPrompt, setQuickPrompt] = useState('');
   const [quickMode, setQuickMode] = useState<AnswerMode>(user.preferredMode || 'explain');
 
+  const hydrateDashboard = useCallback(async () => {
+    setHydrating(true);
+    setHydrateError(null);
+    try {
+      const [tbRes, chRes, ntRes] = await Promise.all([
+        fetch('/api/textbooks', { cache: 'no-store', credentials: 'same-origin' }),
+        fetch('/api/chat/conversations', { cache: 'no-store', credentials: 'same-origin' }),
+        fetch('/api/notes', { cache: 'no-store', credentials: 'same-origin' }),
+      ]);
+      if (!tbRes.ok || !chRes.ok || !ntRes.ok) {
+        throw new Error('Could not fetch all student records from the backend.');
+      }
+      const [tb, ch, nt] = await Promise.all([tbRes.json(), chRes.json(), ntRes.json()]);
+      if (tb?.chapters) setChapters(tb.chapters);
+      if (ch?.conversations) setRecentChats(ch.conversations.slice(0, 6));
+      if (nt?.notes) setSavedNoteCount(nt.notes.length);
+    } catch (err) {
+      setHydrateError(err instanceof Error ? err.message : 'Failed to load student data.');
+    } finally {
+      setHydrating(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (!needsHydration) return;
-    let cancelled = false;
-    Promise.all([
-      fetch('/api/textbooks', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
-      fetch('/api/chat/conversations', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
-      fetch('/api/notes', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
-    ])
-      .then(([tb, ch, nt]) => {
-        if (cancelled) return;
-        if (tb?.chapters) setChapters(tb.chapters);
-        if (ch?.conversations) setRecentChats(ch.conversations.slice(0, 6));
-        if (nt?.notes) setSavedNoteCount(nt.notes.length);
-      })
-      .finally(() => {
-        if (!cancelled) setHydrating(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [needsHydration]);
+    hydrateDashboard();
+  }, [needsHydration, hydrateDashboard]);
 
   if (hydrating) {
     return (
@@ -112,6 +122,22 @@ export function DashboardClient({
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
+      {hydrateError && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800">
+          <span className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {hydrateError}
+          </span>
+          <button
+            type="button"
+            onClick={hydrateDashboard}
+            className="inline-flex items-center gap-1 rounded-lg bg-red-700 px-3 py-1 font-semibold text-white hover:bg-red-800"
+          >
+            <RefreshCw className="h-3 w-3" /> Retry
+          </button>
+        </div>
+      )}
+
       {/* Greeting + Quick Ask */}
       <section className="rounded-3xl border border-paper-border bg-white p-6 shadow-card sm:p-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -126,13 +152,23 @@ export function DashboardClient({
               Ask any question from your {formatStandard(user.standard)} textbooks — or open a subject shelf below.
             </p>
           </div>
-          <Link
-            href="/library"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-paper-strong bg-paper px-3.5 py-2 text-xs font-semibold text-ink transition hover:border-forest-border hover:bg-forest-tint hover:text-forest"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            Upload / Import URL
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/records"
+              title={`Student database backend: ${engine.storageLabel}`}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-100/70"
+            >
+              <Database className="h-3.5 w-3.5 text-emerald-700" />
+              My Records
+            </Link>
+            <Link
+              href="/library"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-paper-strong bg-paper px-3.5 py-2 text-xs font-semibold text-ink transition hover:border-forest-border hover:bg-forest-tint hover:text-forest"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Upload / Import URL
+            </Link>
+          </div>
         </div>
 
         <form onSubmit={launchTutor} className="mt-5 space-y-2.5">

@@ -358,8 +358,9 @@ export interface EngineStatus {
   aiProvider: AIProviderId;
   aiLabel: string;
   aiDescription: string;
-  storageProvider: 'supabase' | 'local' | 'vercel-tmp';
+  storageProvider: 'supabase' | 'supabase-offline' | 'local' | 'vercel-tmp';
   storageLabel: string;
+  supabaseProjectRef?: string;
   multimodalCloud: boolean;
   providers: ProviderConfigStatus[];
 }

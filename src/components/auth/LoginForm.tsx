@@ -2,12 +2,13 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Eye, EyeOff, Loader2, Sparkles } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ArrowRight, ExternalLink, Eye, EyeOff, Loader2, Sparkles } from 'lucide-react';
 import {
   clearFallbackToken,
+  completeClientLogin,
   getFallbackToken,
   installAuthFetchPatch,
-  setFallbackToken,
 } from '@/lib/auth-client';
 
 const DEMO_ACCOUNTS = [
@@ -17,14 +18,23 @@ const DEMO_ACCOUNTS = [
 ];
 
 export function LoginForm() {
+  const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sessionNotice, setSessionNotice] = useState(false);
 
   // If already signed in via embedded-iframe session fallback, go straight to dashboard
   useEffect(() => {
+    installAuthFetchPatch();
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('reason') === 'session') setSessionNotice(true);
+    } catch {
+      // ignore
+    }
     const token = getFallbackToken();
     if (!token) return;
     fetch('/api/auth/me', {
@@ -33,53 +43,15 @@ export function LoginForm() {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then((res) => {
-        if (res.ok) window.location.replace('/dashboard');
+        if (res.ok) router.replace(`/dashboard#bs_auth=${encodeURIComponent(token)}`);
         else clearFallbackToken();
       })
       .catch(() => undefined);
-  }, []);
-
-  async function finalizeSessionAndRedirect(token?: string) {
-    // 1. Check whether the browser kept the HttpOnly session cookie natively
-    try {
-      const checkRes = await fetch('/api/auth/me', {
-        cache: 'no-store',
-        credentials: 'same-origin',
-      });
-      if (checkRes.ok) {
-        clearFallbackToken();
-        window.location.assign('/dashboard');
-        return;
-      }
-    } catch {
-      // fall through
-    }
-
-    // 2. If running in a strict cross-site preview iframe that blocks 3P cookies,
-    // use the verified sessionStorage Bearer fallback for this tab only.
-    if (token) {
-      setFallbackToken(token);
-      installAuthFetchPatch();
-      try {
-        const verifyRes = await fetch('/api/auth/me', {
-          cache: 'no-store',
-          credentials: 'same-origin',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (verifyRes.ok) {
-          window.location.assign('/dashboard');
-          return;
-        }
-      } catch {
-        // fall through
-      }
-    }
-
-    window.location.assign('/dashboard');
-  }
+  }, [router]);
 
   async function submitCredentials(targetEmail: string, targetPassword: string) {
     setError(null);
+    setSessionNotice(false);
     setLoading(true);
     try {
       const res = await fetch('/api/auth/login', {
@@ -88,13 +60,13 @@ export function LoginForm() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: targetEmail, password: targetPassword }),
       });
-      const data = (await res.json()) as { error?: string; token?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string; token?: string };
       if (!res.ok) {
         setError(data.error || 'Could not sign in.');
         setLoading(false);
         return;
       }
-      await finalizeSessionAndRedirect(data.token);
+      await completeClientLogin(data.token, (href) => router.replace(href));
     } catch {
       setError('Network error while signing in. Please try again.');
       setLoading(false);
@@ -116,7 +88,22 @@ export function LoginForm() {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-paper-border bg-white p-6 shadow-card">
-        {error && (
+        {sessionNotice && !error && (
+        <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+          Your browser blocked cookies inside this embedded preview. Sign in again, or{' '}
+          <a
+            href="/login"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-0.5 font-semibold underline"
+          >
+            open Bookspark in a new tab <ExternalLink className="h-3 w-3" />
+          </a>
+          .
+        </div>
+      )}
+
+      {error && (
           <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-800">
             {error}
           </div>
@@ -218,6 +205,17 @@ export function LoginForm() {
         <Link href="/signup" className="font-semibold text-forest hover:underline">
           Create a student account
         </Link>
+      </p>
+      <p className="text-center text-[11px] text-ink-muted">
+        Using an embedded preview?{' '}
+        <a
+          href="/login"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-0.5 text-ink-secondary hover:text-forest hover:underline"
+        >
+          Open Bookspark in a new tab <ExternalLink className="h-2.5 w-2.5" />
+        </a>
       </p>
     </div>
   );

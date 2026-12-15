@@ -2,7 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useState } from 'react';
 import type { EngineStatus, SafeUser } from '@/types';
-import { installAuthFetchPatch } from '@/lib/auth-client';
+import { extractTokenFromHash, installAuthFetchPatch } from '@/lib/auth-client';
 
 interface UserContextValue {
   user: SafeUser;
@@ -27,6 +27,7 @@ export function UserProvider({
   children: React.ReactNode;
 }) {
   if (typeof window !== 'undefined') {
+    extractTokenFromHash();
     installAuthFetchPatch();
   }
 

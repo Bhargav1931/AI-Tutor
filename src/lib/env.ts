@@ -1,5 +1,6 @@
 import type { EngineStatus, ProviderConfigStatus } from '@/types';
 import { maskApiKey, type CloudProviderKey, type ResolvedApiKeys } from './api-keys';
+import { getSupabaseConnectivity } from './supabase-status';
 
 export function isSupabaseConfigured(): boolean {
   return Boolean(
@@ -86,19 +87,31 @@ export function buildEngineStatus(
   ];
 
   const supabase = isSupabaseServiceConfigured();
+  const sbConn = getSupabaseConnectivity();
   const vercel = isVercelRuntime();
-  const storageProvider: EngineStatus['storageProvider'] = supabase
-    ? 'supabase'
-    : vercel
-      ? 'vercel-tmp'
-      : 'local';
-  const storageLabel = supabase
-    ? 'Supabase Postgres'
-    : vercel
-      ? 'Serverless Temp Store'
-      : 'Local Store (.data)';
+
+  let storageProvider: EngineStatus['storageProvider'];
+  let storageLabel: string;
+  if (supabase && sbConn.status === 'live') {
+    storageProvider = 'supabase';
+    storageLabel = 'Supabase PostgreSQL (Live)';
+  } else if (supabase && sbConn.status === 'offline') {
+    storageProvider = 'supabase-offline';
+    storageLabel = 'Supabase Ready · Local Sync';
+  } else if (supabase) {
+    storageProvider = 'supabase';
+    storageLabel = 'Supabase PostgreSQL';
+  } else if (vercel) {
+    storageProvider = 'vercel-tmp';
+    storageLabel = 'Serverless Temp Store';
+  } else {
+    storageProvider = 'local';
+    storageLabel = 'Local Store (.data)';
+  }
 
   const cloudCount = providers.filter((p) => p.id !== 'local-rag' && p.configured).length;
+  const supabaseProjectRef = sbConn.projectRef;
+  const baseStorage = { storageProvider, storageLabel, supabaseProjectRef };
 
   if (keys.gemini) {
     return {
@@ -106,8 +119,7 @@ export function buildEngineStatus(
       aiLabel: cloudCount > 1 ? `Gemini 2.5 + ${cloudCount - 1} more` : 'Gemini 2.5 Flash',
       aiDescription:
         'Cloud multimodal AI grounded in retrieved textbook chunks. Reads text, images, video, and voice directly.',
-      storageProvider,
-      storageLabel,
+      ...baseStorage,
       multimodalCloud: true,
       providers,
     };
@@ -118,8 +130,7 @@ export function buildEngineStatus(
       aiLabel: cloudCount > 1 ? `OpenAI GPT-4o + ${cloudCount - 1} more` : 'OpenAI GPT-4o mini',
       aiDescription:
         'Cloud multimodal AI grounded in retrieved textbook chunks with vision for images/keyframes and Whisper voice.',
-      storageProvider,
-      storageLabel,
+      ...baseStorage,
       multimodalCloud: true,
       providers,
     };
@@ -130,8 +141,7 @@ export function buildEngineStatus(
       aiLabel: cloudCount > 1 ? `Claude Sonnet + ${cloudCount - 1} more` : 'Claude Sonnet 4.5',
       aiDescription:
         'Cloud multimodal AI grounded in retrieved textbook chunks with vision for images and video keyframes.',
-      storageProvider,
-      storageLabel,
+      ...baseStorage,
       multimodalCloud: true,
       providers,
     };
@@ -142,8 +152,7 @@ export function buildEngineStatus(
       aiLabel: 'OpenRouter Multimodal',
       aiDescription:
         'Cloud multimodal gateway grounded in retrieved textbook chunks.',
-      storageProvider,
-      storageLabel,
+      ...baseStorage,
       multimodalCloud: true,
       providers,
     };
@@ -154,8 +163,7 @@ export function buildEngineStatus(
     aiLabel: 'Local Textbook RAG',
     aiDescription:
       'Built-in offline hybrid BM25 + TF-IDF textbook RAG engine. Connect Gemini, OpenAI, Claude, or OpenRouter in Profile → AI Models (or .env.local) for direct vision/video/voice AI.',
-    storageProvider,
-    storageLabel,
+    ...baseStorage,
     multimodalCloud: false,
     providers,
   };

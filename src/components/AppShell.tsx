@@ -7,6 +7,7 @@ import {
   Bookmark,
   BookOpen,
   Cpu,
+  Database,
   ExternalLink,
   FolderUp,
   Home,
@@ -28,6 +29,7 @@ const NAV_ITEMS = [
   { href: '/tutor', label: 'AI Tutor', icon: MessageSquareText },
   { href: '/library', label: 'Textbooks', icon: FolderUp },
   { href: '/notes', label: 'Saved Notes', icon: Bookmark },
+  { href: '/records', label: 'My Records', icon: Database },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -144,7 +146,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
               <p className="mt-1.5 leading-relaxed text-ink-secondary">{engine.aiDescription}</p>
               <p className="mt-2 border-t border-paper-border pt-2 text-[11px] text-ink-muted">
-                Storage: <span className="font-medium text-ink">{engine.storageLabel}</span>
+                Database:{' '}
+                <Link
+                  href="/records"
+                  onClick={() => {
+                    setEnginePopover(false);
+                    setMobileOpen(false);
+                  }}
+                  className="font-medium text-ink underline-offset-2 hover:text-forest hover:underline"
+                >
+                  {engine.storageLabel}
+                </Link>
               </p>
               <Link
                 href="/profile#models"
