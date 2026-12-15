@@ -15,6 +15,7 @@ import {
   Sparkles,
   Square,
   Volume2,
+  Youtube,
 } from 'lucide-react';
 import type { AnswerMode, Citation, TutorAnswer } from '@/types';
 import { ALL_STANDARDS, ANSWER_MODES, formatStandard } from '@/lib/standards';
@@ -27,6 +28,7 @@ import { DiagramRenderer } from './DiagramRenderer';
 import { FlashcardDeck } from './FlashcardDeck';
 import { QuizWidget } from './QuizWidget';
 import { AnalogyPanel } from './AnalogyPanel';
+import { VideoShelf } from '@/components/VideoShelf';
 
 interface AnswerCardProps {
   messageId: string;
@@ -56,6 +58,7 @@ export function AnswerCard({
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [showVideos, setShowVideos] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -339,6 +342,19 @@ export function AnswerCard({
                 <Presentation className="h-3 w-3" />
                 <span>AI Board</span>
               </Link>
+              <button
+                type="button"
+                onClick={() => setShowVideos((v) => !v)}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition',
+                  showVideos
+                    ? 'border-red-600 bg-red-600 text-white'
+                    : 'border-red-200 bg-red-50/80 text-red-700 hover:bg-red-100'
+                )}
+              >
+                <Youtube className="h-3 w-3" />
+                <span>{showVideos ? 'Hide videos' : 'Videos'}</span>
+              </button>
             </div>
 
             <label className="inline-flex items-center gap-1.5 text-[11px] text-ink-muted">
@@ -363,6 +379,18 @@ export function AnswerCard({
         )}
 
         {/* Citations Strip */}
+        {showVideos && (
+          <VideoShelf
+            topic={citations[0]?.chapterTitle || answer.headline}
+            standard={answer.standard}
+            subjectSlug={citations[0]?.subjectSlug ?? 'all'}
+            chapterId={citations[0]?.chapterId}
+            limit={3}
+            variant="compact"
+            heading="Related YouTube Videos"
+          />
+        )}
+
         {citations.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink-muted mr-1">

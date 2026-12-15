@@ -438,3 +438,32 @@ export interface ConceptBoard {
   followUps: string[];
   createdAt: string;
 }
+
+export interface YouTubeVideoItem {
+  videoId: string;
+  title: string;
+  channel: string;
+  url: string;
+  embedUrl: string;
+  thumbnailUrl: string;
+  duration?: string;
+  reason?: string;
+  minStandard?: number;
+  maxStandard?: number;
+  verifiedCurated?: boolean;
+}
+
+export interface YouTubeSearchLink {
+  label: string;
+  query: string;
+  url: string;
+}
+
+export interface VideoRecommendationResult {
+  topic: string;
+  standard: number;
+  source: 'youtube-api' | 'youtube-live' | 'curated' | 'search-only';
+  sourceLabel: string;
+  videos: YouTubeVideoItem[];
+  searchLinks: YouTubeSearchLink[];
+}
