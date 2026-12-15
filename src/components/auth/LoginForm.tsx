@@ -12,7 +12,7 @@ import {
 } from '@/lib/auth-client';
 
 const DEMO_ACCOUNTS = [
-  { name: 'Kabir Sharma', email: 'kabir@bookspark.edu', label: 'Class 4', hint: 'Primary · Story mode' },
+  { name: 'Kabir Sharma', email: 'kabir@bookspark.edu', label: 'Class 4', hint: 'Primary' },
   { name: 'Aarav Verma', email: 'aarav@bookspark.edu', label: 'Class 8', hint: 'Middle · Balanced' },
   { name: 'Ananya Reddy', email: 'ananya@bookspark.edu', label: 'Class 10', hint: 'High · Board prep' },
 ];

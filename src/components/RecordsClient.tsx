@@ -194,14 +194,11 @@ export function RecordsClient() {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-forest">
-            Student Database
-          </p>
-          <h1 className="mt-0.5 font-serif text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            My Records &amp; Backend
+          <h1 className="font-serif text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+            My Records
           </h1>
           <p className="mt-1 text-sm text-ink-secondary">
-            Your private student profile, uploaded textbooks, AI Tutor chats, and saved study notes.
+            Your progress, uploaded chapters, chats, and saved notes.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -212,7 +209,7 @@ export function RecordsClient() {
             className="inline-flex items-center gap-1.5 rounded-xl border border-paper-strong bg-white px-3.5 py-2 text-xs font-semibold text-ink hover:bg-paper-linen disabled:opacity-60"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${probing ? 'animate-spin' : ''}`} />
-            {probing ? 'Checking…' : 'Refresh'}
+            {probing ? 'Refreshing…' : 'Refresh'}
           </button>
           <button
             type="button"
@@ -230,71 +227,28 @@ export function RecordsClient() {
         </div>
       )}
 
-      {/* Backend Connection Status */}
-      <div
-        className={`rounded-2xl border p-4 sm:p-5 ${
-          isLiveSupabase
-            ? 'border-emerald-200 bg-emerald-50/70'
-            : isOfflineSupabase
-              ? 'border-amber-200 bg-amber-50/60'
-              : 'border-paper-border bg-white'
-        }`}
-      >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <div
-              className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                isLiveSupabase
-                  ? 'bg-emerald-600 text-white'
-                  : isOfflineSupabase
-                    ? 'bg-amber-600 text-white'
-                    : 'bg-forest text-white'
-              }`}
-            >
-              <Database className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm font-semibold text-ink">{backend.storageLabel}</p>
-                {backend.supabaseProjectRef && (
-                  <span className="rounded-md bg-white/80 px-2 py-0.5 font-mono text-[11px] text-ink-secondary ring-1 ring-black/5">
-                    {backend.supabaseProjectRef}
-                  </span>
-                )}
-              </div>
-              <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                {isLiveSupabase
-                  ? 'Connected live to your Supabase PostgreSQL database. Every signup, chapter upload, chat, quiz score, and note is saved directly to PostgreSQL.'
-                  : isOfflineSupabase
-                    ? 'Your Supabase PostgreSQL database is provisioned and seeded with all 5 tables. This preview sandbox blocks direct outbound connections to *.supabase.co, so your records are served live from the local workspace mirror right now — and switch automatically to live Supabase once deployed on Vercel or run locally.'
-                    : 'Saving your student records directly to the local server store. Add NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to connect Supabase PostgreSQL.'}
-              </p>
-            </div>
-          </div>
-          {supabaseDashboardUrl && (
-            <a
-              href={supabaseDashboardUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-black/10 bg-white px-3.5 py-2 text-xs font-semibold text-ink hover:bg-paper"
-            >
-              Supabase Tables <ExternalLink className="h-3.5 w-3.5" />
-            </a>
-          )}
+      {/* Storage Status */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-paper-border bg-white px-4 py-3 text-xs">
+        <div className="flex items-center gap-2">
+          <Database className={`h-4 w-4 ${isLiveSupabase ? 'text-emerald-600' : 'text-ink-muted'}`} />
+          <span className="font-medium text-ink">
+            {isLiveSupabase
+              ? 'Synced with cloud database'
+              : isOfflineSupabase
+                ? 'Saved locally (cloud sync available when deployed)'
+                : 'Saved locally'}
+          </span>
         </div>
-
-        <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-          {backend.tables.map((t) => (
-            <div
-              key={t.name}
-              className="rounded-xl border border-black/5 bg-white/90 px-3 py-2.5"
-            >
-              <p className="font-mono text-[10px] text-ink-muted">{t.name}</p>
-              <p className="mt-0.5 font-serif text-lg font-semibold text-ink">{t.count}</p>
-              <p className="text-[11px] text-ink-secondary">{t.label}</p>
-            </div>
-          ))}
-        </div>
+        {supabaseDashboardUrl && (
+          <a
+            href={supabaseDashboardUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 font-medium text-ink-secondary hover:text-forest"
+          >
+            Open database <ExternalLink className="h-3 w-3" />
+          </a>
+        )}
       </div>
 
       {/* Tabs */}
@@ -466,7 +420,7 @@ export function RecordsClient() {
                     <th className="py-2 pr-3">Chapter</th>
                     <th className="py-2 pr-3">Class / Subject</th>
                     <th className="py-2 pr-3">Source</th>
-                    <th className="py-2 pr-3">Chunks</th>
+                    <th className="py-2 pr-3">Sections</th>
                     <th className="py-2 pr-3">Added</th>
                     <th className="py-2 text-right">Actions</th>
                   </tr>
@@ -557,7 +511,7 @@ export function RecordsClient() {
                     <tr key={c.id} className="hover:bg-paper/60">
                       <td className="py-2.5 pr-3">
                         <Link
-                          href={`/tutor?c=${c.id}`}
+                          href={`/tutor?chat=${c.id}`}
                           className="font-semibold text-ink hover:text-forest"
                         >
                           {c.title}

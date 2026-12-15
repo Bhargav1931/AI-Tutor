@@ -29,7 +29,7 @@ import type {
 } from '@/types';
 import { useUser } from '@/components/UserContext';
 import { MODEL_CATALOG } from '@/lib/models';
-import { ALL_STANDARDS, formatStandard, getTierForStandard } from '@/lib/standards';
+import { ALL_STANDARDS, formatStandard, normalizeAnswerMode } from '@/lib/standards';
 import { ALL_SUBJECT_SLUGS, getSubjectMeta, getSubjectsForStandard } from '@/lib/subjects';
 import { getStarterPromptsForStandard } from '@/data/textbooks';
 import { cn, formatBytes, formatRelativeTime } from '@/lib/utils';
@@ -129,7 +129,7 @@ export function TutorWorkspace({
         setStandard(found.standard);
       }
     }
-    if (pMode) setMode(pMode);
+    if (pMode) setMode(normalizeAnswerMode(pMode));
     if (pPrompt) setPrompt(pPrompt);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -343,7 +343,6 @@ export function TutorWorkspace({
   );
 
   const starters = useMemo(() => getStarterPromptsForStandard(standard), [standard]);
-  const tier = getTierForStandard(standard);
 
   return (
     <div className="relative flex h-[calc(100vh-3.5rem)] min-h-0 flex-1 overflow-hidden lg:h-screen">
@@ -539,14 +538,13 @@ export function TutorWorkspace({
               <div className="py-8 sm:py-14">
                 <div className="mx-auto max-w-2xl text-center">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-forest-border bg-forest-tint px-3 py-1 text-xs font-semibold text-forest">
-                    {formatStandard(standard)} · {tier.name}
+                    {formatStandard(standard)}
                   </span>
                   <h1 className="mt-3 font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
-                    What shall we understand today?
+                    What would you like to study?
                   </h1>
-                  <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">
-                    Ask in <strong>text, image, video, or voice</strong>. Every answer pulls from your
-                    indexed textbooks with page citations, adapted for {formatStandard(standard)}.
+                  <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
+                    Every answer is drawn from your loaded textbooks with page citations.
                   </p>
                 </div>
 

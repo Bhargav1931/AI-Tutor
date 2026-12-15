@@ -158,7 +158,7 @@ export function SignupForm() {
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-ink">Your Standard / Class</label>
             <span className="rounded-full bg-forest-tint px-2 py-0.5 text-[11px] font-semibold text-forest">
-              {tier.stage} · {tier.name}
+              {tier.stage}
             </span>
           </div>
           <div className="mt-2 grid grid-cols-6 gap-1.5">

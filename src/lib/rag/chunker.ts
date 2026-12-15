@@ -13,17 +13,95 @@ const STOP_WORDS = new Set([
   'us', 'use', 'used', 'using', 'very', 'was', 'way', 'we', 'were', 'what', 'when', 'where',
   'which', 'while', 'who', 'why', 'will', 'with', 'without', 'would', 'you', 'your', 'diagram',
   'flashcards', 'analogy', 'compare', 'difference', 'example', 'examples', 'walk', 'about', 'mean',
-  'means', 'called', 'also', 'always', 'every', 'all', 'any', 'into', 'onto', 'upon',
+  'means', 'called', 'also', 'always', 'every', 'all', 'any', 'into', 'onto', 'upon', 'vs',
+  'versus', 'basic', 'basics', 'intro', 'introduction', 'concept', 'concepts', 'topic', 'topics',
+  'chapter', 'class', 'lesson', 'note', 'notes', 'summary', 'summarize', 'overview', 'define',
+  'definition', 'meaning', 'detail', 'details', 'full', 'quick', 'short', 'rough', 'idea',
+  'ideas', 'sketch', 'board', 'question', 'questions', 'answer', 'works', 'working', 'thing',
+  'things', 'type', 'types', 'kind', 'kinds', 'key', 'feature', 'features', 'differ', 'words',
+  'study', 'learn', 'highlight', 'matters', 'process', 'system',
 ]);
+
+const STEM_OVERRIDES: Record<string, string> = {
+  digestive: 'digest',
+  digestion: 'digest',
+  digesting: 'digest',
+  digested: 'digest',
+  respiratory: 'respir',
+  respiration: 'respir',
+  photosynthetic: 'photosynthesi',
+  photosynthesis: 'photosynthesi',
+  electricity: 'electric',
+  electrical: 'electric',
+  magnetic: 'magnet',
+  magnetism: 'magnet',
+  chemical: 'chemic',
+  chemistry: 'chemic',
+  biological: 'biolog',
+  biology: 'biolog',
+  algebraic: 'algebra',
+  geometric: 'geometr',
+  geometry: 'geometr',
+  trigonometric: 'trigonometr',
+  trigonometry: 'trigonometr',
+  quadratic: 'quadrat',
+  fractional: 'fraction',
+  gravitational: 'gravit',
+  gravity: 'gravit',
+  climatic: 'climat',
+  climate: 'climat',
+  revolutionary: 'revolut',
+  revolution: 'revolut',
+  pythagorean: 'pythagora',
+  pythagoras: 'pythagora',
+  knives: 'knife',
+  leaves: 'leaf',
+  atoms: 'atom',
+  atomic: 'atom',
+  molecular: 'molecul',
+  molecule: 'molecul',
+  molecules: 'molecul',
+  evaporate: 'evapor',
+  evaporation: 'evapor',
+  condense: 'condens',
+  condensation: 'condens',
+  precipitate: 'precipit',
+  precipitation: 'precipit',
+  multiply: 'multipl',
+  multiplication: 'multipl',
+  add: 'addit',
+  adding: 'addit',
+  addition: 'addit',
+  subtract: 'subtract',
+  subtraction: 'subtract',
+  divide: 'divis',
+  division: 'divis',
+  reflect: 'reflect',
+  reflection: 'reflect',
+  refract: 'refract',
+  refraction: 'refract',
+  vibrate: 'vibrat',
+  vibration: 'vibrat',
+  differentiate: 'differenti',
+  differentiation: 'differenti',
+  integrate: 'integr',
+  integration: 'integr',
+  integral: 'integr',
+  integrals: 'integr',
+  solve: 'solv',
+  solving: 'solv',
+};
 
 export function stemToken(word: string): string {
   let w = word.toLowerCase();
+  if (STEM_OVERRIDES[w]) return STEM_OVERRIDES[w];
   if (w.length <= 3) return w;
   if (w.endsWith('ies') && w.length > 4) w = w.slice(0, -3) + 'y';
   else if (w.endsWith('es') && w.length > 4 && /(s|x|z|ch|sh)es$/.test(w)) w = w.slice(0, -2);
   else if (w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('us') && w.length > 3) w = w.slice(0, -1);
   if (w.endsWith('ing') && w.length > 5) w = w.slice(0, -3);
   else if (w.endsWith('ed') && w.length > 4) w = w.slice(0, -2);
+  if (STEM_OVERRIDES[w]) return STEM_OVERRIDES[w];
   return w;
 }
 
@@ -44,65 +122,65 @@ export function tokenize(text: string): string[] {
     .filter((t) => t.length >= 2);
 }
 
+// Domain-specific, high-precision synonyms (avoid ultra-broad words like "food", "energy", "plant", "system")
 const SYNONYM_MAP: Record<string, string[]> = {
-  photosynthesi: ['chlorophyll', 'stomata', 'sunlight', 'glucose', 'leaf', 'plant', 'food', 'oxygen', 'chloroplast'],
-  food: ['glucose', 'starch', 'photosynthesis', 'nutrition', 'digestion', 'plant'],
-  plant: ['leaf', 'root', 'stem', 'photosynthesis', 'seed', 'chlorophyll', 'chloroplast'],
-  leaf: ['photosynthesis', 'chlorophyll', 'stomata', 'chloroplast', 'plant'],
-  rain: ['water', 'cycle', 'precipitation', 'condensation', 'evaporation', 'cloud'],
-  cloud: ['condensation', 'evaporation', 'water', 'cycle', 'precipitation'],
-  powerhouse: ['mitochondria', 'atp', 'energy', 'cell'],
-  cell: ['nucleus', 'mitochondria', 'cytoplasm', 'membrane', 'organelle', 'vacuole', 'chloroplast'],
+  photosynthesi: ['chlorophyll', 'chloroplast', 'stomata', 'photolysis', 'calvin'],
+  digest: ['stomach', 'intestine', 'saliva', 'oesophagus', 'esophagus', 'villi'],
+  stomach: ['digest', 'intestine', 'saliva'],
+  powerhouse: ['mitochondria', 'atp'],
+  organelle: ['nucleus', 'mitochondria', 'cytoplasm', 'chloroplast', 'vacuole'],
   dna: ['rna', 'gene', 'chromosome', 'helix', 'replication', 'transcription', 'translation'],
-  knife: ['pressure', 'area', 'force', 'sharp', 'pascal'],
-  pressure: ['force', 'area', 'pascal', 'atmospheric'],
-  newton: ['inertia', 'force', 'momentum', 'acceleration', 'motion', 'action', 'reaction'],
-  cricket: ['newton', 'momentum', 'force', 'motion', 'acceleration'],
-  catch: ['newton', 'momentum', 'force', 'time'],
-  seatbelt: ['inertia', 'newton', 'motion'],
-  ohm: ['voltage', 'current', 'resistance', 'circuit', 'electricity', 'volt', 'ampere'],
-  resistor: ['ohm', 'parallel', 'series', 'resistance', 'circuit', 'electricity'],
-  circuit: ['electricity', 'current', 'battery', 'cell', 'conductor', 'insulator', 'ohm'],
-  voltage: ['potential', 'difference', 'ohm', 'volt', 'current', 'electricity'],
-  kirchhoff: ['kcl', 'kvl', 'junction', 'loop', 'current', 'electricity', 'emf'],
-  pythagora: ['hypotenuse', 'right', 'triangle', 'ladder', 'theorem'],
-  hypotenuse: ['pythagora', 'right', 'triangle', 'trigonometry'],
-  ladder: ['pythagora', 'hypotenuse', 'triangle'],
-  trig: ['trigonometry', 'sin', 'cos', 'tan', 'angle', 'triangle'],
-  trigonometry: ['sin', 'cos', 'tan', 'soh', 'cah', 'toa', 'triangle'],
-  quadratic: ['discriminant', 'root', 'parabola', 'factor', 'equation'],
-  fraction: ['numerator', 'denominator', 'equivalent', 'pizza', 'half', 'quarter'],
-  pizza: ['fraction', 'numerator', 'denominator'],
-  gandhi: ['satyagraha', 'dandi', 'salt', 'nationalism', 'non', 'cooperation'],
-  salt: ['dandi', 'gandhi', 'civil', 'disobedience', 'nationalism'],
-  bastille: ['french', 'revolution', '1789', 'estate'],
-  harappa: ['indus', 'valley', 'mohenjo', 'daro', 'citadel', 'civilization'],
-  constitution: ['ambedkar', 'fundamental', 'right', 'federalism', 'secularism', 'democracy'],
-  heat: ['conduction', 'convection', 'radiation', 'temperature', 'breeze'],
-  sound: ['vibration', 'frequency', 'amplitude', 'pitch', 'loudness', 'hertz', 'vacuum'],
-  mirror: ['reflection', 'concave', 'convex', 'light', 'focal', 'lens'],
-  lens: ['refraction', 'dioptre', 'focal', 'snell', 'light', 'concave', 'convex'],
-  calculus: ['limit', 'derivative', 'integral', 'differentiation', 'integration', 'slope'],
-  derivative: ['limit', 'calculus', 'slope', 'tangent', 'rate'],
-  integral: ['antiderivative', 'calculus', 'area', 'definite'],
-  bohr: ['atom', 'quantum', 'orbital', 'heisenberg', 'electron'],
-  simile: ['metaphor', 'personification', 'alliteration', 'figurative', 'literary'],
-  planet: ['solar', 'system', 'sun', 'earth', 'venus', 'mars', 'jupiter', 'orbit'],
-  venus: ['planet', 'solar', 'system', 'hottest'],
-  stomach: ['digestion', 'intestine', 'mouth', 'saliva', 'food'],
-  cramp: ['lactic', 'acid', 'anaerobic', 'respiration', 'muscle'],
+  knife: ['pressure', 'pascal'],
+  pressure: ['pascal', 'atmospheric'],
+  newton: ['inertia', 'momentum'],
+  seatbelt: ['inertia'],
+  ohm: ['voltage', 'resistance', 'resistor', 'volt', 'ampere'],
+  resistor: ['ohm', 'resistance', 'voltage', 'circuit'],
+  voltage: ['ohm', 'volt', 'potential'],
+  kirchhoff: ['kcl', 'kvl', 'junction', 'emf'],
+  pythagora: ['hypotenuse'],
+  hypotenuse: ['pythagora'],
+  trig: ['trigonometr', 'sin', 'cos', 'tan'],
+  trigonometr: ['sin', 'cos', 'tan', 'soh', 'cah', 'toa'],
+  quadrat: ['discriminant', 'parabola'],
+  fraction: ['numerator', 'denominator'],
+  gandhi: ['satyagraha', 'dandi', 'nationalism'],
+  dandi: ['gandhi', 'satyagraha', 'disobedience'],
+  bastille: ['french', 'revolut', '1789', 'estate'],
+  harappa: ['indus', 'mohenjo', 'daro', 'citadel'],
+  constitution: ['ambedkar', 'federalism', 'secularism'],
+  mirror: ['reflect', 'concave', 'convex', 'focal'],
+  lens: ['refract', 'dioptre', 'snell', 'concave', 'convex'],
+  calculus: ['limit', 'derivative', 'integr', 'differenti'],
+  derivative: ['differenti', 'limit', 'calculus', 'tangent'],
+  integr: ['antiderivative', 'calculus'],
+  bohr: ['atom', 'orbital', 'heisenberg', 'electron'],
+  simile: ['metaphor', 'personification', 'alliteration', 'figurative'],
+  planet: ['solar', 'mercury', 'venus', 'mars', 'jupiter', 'saturn'],
+  solar: ['planet', 'mercury', 'venus', 'mars', 'jupiter'],
+  cramp: ['lactic', 'anaerobic', 'respir'],
+  nonliving: ['non', 'living'],
+  verb: ['action'],
+  noun: ['naming'],
+  grammar: ['noun', 'verb', 'adjective', 'speech'],
+  seed: ['germination', 'germinat'],
 };
 
-export function expandQueryTokens(rawQuery: string): { base: string[]; expanded: string[] } {
-  const base = tokenize(rawQuery);
+export function expandQueryTokens(rawQuery: string): {
+  base: string[];
+  expanded: string[];
+  groups: Array<{ base: string; synonyms: string[] }>;
+} {
+  const base = Array.from(new Set(tokenize(rawQuery)));
   const extra = new Set<string>();
-  for (const t of base) {
-    const syns = SYNONYM_MAP[t];
-    if (syns) {
-      for (const s of syns) extra.add(stemToken(s));
-    }
-  }
-  return { base, expanded: Array.from(extra).filter((t) => !base.includes(t)) };
+  const groups = base.map((t) => {
+    const syns = Array.from(
+      new Set((SYNONYM_MAP[t] ?? []).map(stemToken).filter((s) => s !== t && !base.includes(s)))
+    );
+    for (const s of syns) extra.add(s);
+    return { base: t, synonyms: syns };
+  });
+  return { base, expanded: Array.from(extra), groups };
 }
 
 function splitIntoOverlappingWindows(text: string, maxChars = 720, overlap = 130): string[] {

@@ -309,7 +309,7 @@ function createSeedDatabase(): DatabaseSchema {
     passwordHash: hashSeedPassword('study123'),
     standard: 4,
     board: 'CBSE / NCERT',
-    preferredMode: 'story',
+    preferredMode: 'explain',
     preferredModel: 'auto',
     createdAt: now,
     updatedAt: now,

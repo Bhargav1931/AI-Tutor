@@ -4,6 +4,7 @@ import { createSessionToken, getRequestUser, setSessionCookie, toSafeUser } from
 import { resolveApiKeys } from '@/lib/api-keys';
 import { buildEngineStatus } from '@/lib/env';
 import { MODEL_SELECTION_IDS } from '@/lib/models';
+import { normalizeAnswerMode } from '@/lib/standards';
 import { recordQuizResult, toggleChapterCompleted, updateUserProfile } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
@@ -74,7 +75,10 @@ export async function PATCH(req: Request) {
         name: parsed.data.name,
         standard: parsed.data.standard,
         board: parsed.data.board,
-        preferredMode: parsed.data.preferredMode,
+        preferredMode:
+          parsed.data.preferredMode !== undefined
+            ? normalizeAnswerMode(parsed.data.preferredMode)
+            : undefined,
         preferredModel: parsed.data.preferredModel,
       });
     }

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ExternalLink, Loader2, Play, Search, X, Youtube } from 'lucide-react';
+import { ExternalLink, Loader2, Play, X, Youtube } from 'lucide-react';
 import type { SubjectSlug, VideoRecommendationResult, YouTubeVideoItem } from '@/types';
 import { cn } from '@/lib/utils';
 
@@ -102,17 +102,17 @@ export function VideoShelf({
             >
               {heading}
             </h3>
-            {!isCompact && (
-              <p className="text-[11px] text-ink-muted">
-                Related explainers for <span className="font-medium text-ink-secondary">{topic}</span>
-              </p>
-            )}
           </div>
         </div>
-        {data && (
-          <span className="rounded-full border border-paper-border bg-paper px-2.5 py-0.5 text-[10.5px] font-medium text-ink-muted">
-            {data.sourceLabel}
-          </span>
+        {data && data.searchLinks[0] && (
+          <a
+            href={data.searchLinks[0].url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-full border border-paper-border bg-paper px-2.5 py-0.5 text-[11px] font-medium text-ink-secondary transition hover:border-red-300 hover:text-red-700"
+          >
+            More on YouTube <ExternalLink className="h-2.5 w-2.5" />
+          </a>
         )}
       </div>
 
@@ -264,24 +264,11 @@ export function VideoShelf({
             </div>
           )}
 
-          {/* Direct Targeted YouTube Search Links */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-ink-muted">
-              <Search className="h-3 w-3" />
-              {data.videos.length > 0 ? 'More on YouTube:' : 'Search YouTube for this concept:'}
-            </span>
-            {data.searchLinks.map((link) => (
-              <a
-                key={link.label}
-                href={link.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 rounded-full border border-paper-strong bg-white px-2.5 py-1 text-[11px] font-medium text-ink-secondary transition hover:border-red-300 hover:bg-red-50/60 hover:text-red-700"
-              >
-                {link.label} <ExternalLink className="h-2.5 w-2.5" />
-              </a>
-            ))}
-          </div>
+          {data.videos.length === 0 && (
+            <p className="text-xs text-ink-muted">
+              No curated video matches this topic yet — use the YouTube link above to search directly.
+            </p>
+          )}
         </div>
       ) : null}
     </section>

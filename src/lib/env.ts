@@ -79,7 +79,7 @@ export function buildEngineStatus(
     },
     {
       id: 'local-rag',
-      name: 'Local Textbook RAG',
+      name: 'Built-in Textbook Search',
       configured: true,
       source: 'built-in',
       supports: { text: true, image: false, video: 'caption', audio: 'transcript' },
@@ -118,7 +118,7 @@ export function buildEngineStatus(
       aiProvider: 'gemini',
       aiLabel: cloudCount > 1 ? `Gemini 2.5 + ${cloudCount - 1} more` : 'Gemini 2.5 Flash',
       aiDescription:
-        'Cloud multimodal AI grounded in retrieved textbook chunks. Reads text, images, video, and voice directly.',
+        'Cloud multimodal AI grounded in your textbooks. Reads text, images, video, and voice.',
       ...baseStorage,
       multimodalCloud: true,
       providers,
@@ -129,7 +129,7 @@ export function buildEngineStatus(
       aiProvider: 'openai',
       aiLabel: cloudCount > 1 ? `OpenAI GPT-4o + ${cloudCount - 1} more` : 'OpenAI GPT-4o mini',
       aiDescription:
-        'Cloud multimodal AI grounded in retrieved textbook chunks with vision for images/keyframes and Whisper voice.',
+        'Cloud multimodal AI grounded in your textbooks with vision and audio transcription.',
       ...baseStorage,
       multimodalCloud: true,
       providers,
@@ -140,7 +140,7 @@ export function buildEngineStatus(
       aiProvider: 'anthropic',
       aiLabel: cloudCount > 1 ? `Claude Sonnet + ${cloudCount - 1} more` : 'Claude Sonnet 4.5',
       aiDescription:
-        'Cloud multimodal AI grounded in retrieved textbook chunks with vision for images and video keyframes.',
+        'Cloud multimodal AI grounded in your textbooks with vision support.',
       ...baseStorage,
       multimodalCloud: true,
       providers,
@@ -151,7 +151,7 @@ export function buildEngineStatus(
       aiProvider: 'openrouter',
       aiLabel: 'OpenRouter Multimodal',
       aiDescription:
-        'Cloud multimodal gateway grounded in retrieved textbook chunks.',
+        'Cloud multimodal gateway grounded in your textbooks.',
       ...baseStorage,
       multimodalCloud: true,
       providers,
@@ -160,9 +160,9 @@ export function buildEngineStatus(
 
   return {
     aiProvider: 'local-rag',
-    aiLabel: 'Local Textbook RAG',
+    aiLabel: 'Textbook',
     aiDescription:
-      'Built-in offline hybrid BM25 + TF-IDF textbook RAG engine. Connect Gemini, OpenAI, Claude, or OpenRouter in Profile → AI Models (or .env.local) for direct vision/video/voice AI.',
+      'Answers directly from your loaded textbooks. Connect Gemini, OpenAI, Claude, or OpenRouter in Profile for image, video, and audio AI.',
     ...baseStorage,
     multimodalCloud: false,
     providers,

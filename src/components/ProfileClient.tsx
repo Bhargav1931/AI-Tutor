@@ -189,7 +189,7 @@ export function ProfileClient() {
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-ink">Student Standard / Class</label>
             <span className="rounded-full bg-forest-tint px-2.5 py-0.5 text-xs font-semibold text-forest">
-              {tier.stage} · {tier.name}
+              {tier.stage}
             </span>
           </div>
           <div className="mt-2 grid grid-cols-6 gap-2 sm:grid-cols-12">
@@ -291,11 +291,9 @@ export function ProfileClient() {
                 Multimodal AI Models & API Keys
               </h2>
               <p className="mt-0.5 text-xs leading-relaxed text-ink-secondary">
-                Connect any provider below (or set environment variables in{' '}
-                <code className="rounded bg-paper-linen px-1 font-mono">.env.local</code> / Vercel)
-                for direct vision, video, and Whisper/audio understanding grounded in your
-                textbooks. Without a key, Bookspark uses its built-in{' '}
-                <strong>Local Textbook RAG</strong>.
+                Optional: add an API key below for direct image, video, and audio understanding.
+                Without a key, Bookspark answers directly from your loaded{' '}
+                <strong>Textbooks</strong>.
               </p>
             </div>
           </div>

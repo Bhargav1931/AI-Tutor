@@ -10,7 +10,13 @@ import type {
 } from '@/types';
 import type { CloudProviderKey, ResolvedApiKeys } from '@/lib/api-keys';
 import { getModelMeta } from '@/lib/models';
-import { formatStandard, getAnswerModeMeta, getTierForStandard } from '@/lib/standards';
+import {
+  formatStandard,
+  getAnswerModeMeta,
+  getTierForStandard,
+  normalizeAnswerMode,
+  type ActiveAnswerMode,
+} from '@/lib/standards';
 import { UPLOADS_DIR } from '@/lib/store';
 import type { RetrievalResult } from './retriever';
 import { synthesizeLocalAnswer } from './synthesizer';
@@ -451,37 +457,33 @@ export async function enrichAttachmentsBeforeRetrieval(input: {
 // STAGE 2: GROUNDED MULTI-MODEL ANSWER GENERATION
 // ============================================================================
 
-function modeSchemaHint(mode: AnswerMode): string {
+function modeSchemaHint(mode: ActiveAnswerMode): string {
   switch (mode) {
-    case 'story':
-      return `"story": { "title": string, "setting": string, "characters": string[], "paragraphs": string[], "moralOrLink": string }`;
     case 'steps':
-      return `"steps": [{ "stepNumber": number, "title": string, "explanation": string, "formulaOrRule"?: string, "checkQuestion"?: string }]`;
+      return `"steps": [{ "stepNumber": number, "title": string, "detail": string, "formula"?: string, "tip"?: string }]`;
     case 'diagram':
-      return `"diagram": { "title": string, "layout": "cycle" | "flow" | "hierarchy" | "compare", "caption": string, "nodes": [{ "id": string, "label": string, "detail"?: string, "tone"?: "teal" | "ochre" | "ink" | "sage" }], "edges": [{ "from": string, "to": string, "label"?: string }] }`;
+      return `"diagram": { "title": string, "layout": "cycle" | "flow" | "hierarchy" | "concept-map", "caption": string, "nodes": [{ "id": string, "label": string, "sublabel"?: string, "role"?: "core" | "primary" | "secondary" | "input" | "outcome" }], "edges": [{ "from": string, "to": string, "label"?: string }] }`;
     case 'flashcards':
-      return `"flashcards": [{ "id": string, "front": string, "back": string, "hint"?: string }] (4-6 crisp cards)`;
+      return `"flashcards": [{ "id": string, "front": string, "back": string, "hint"?: string }] (4-6 cards from textbook facts only)`;
     case 'quiz':
-      return `"quiz": [{ "id": string, "question": string, "options": string[] (4 items), "correctIndex": number (0-3), "explanation": string, "citationIndex"?: number }] (3-4 questions)`;
-    case 'analogy':
-      return `"analogies": [{ "concept": string, "everydayParallel": string, "howItMaps": string, "whereItDiffers": string }] (2-3 analogies)`;
+      return `"quiz": [{ "id": string, "question": string, "options": string[] (2-4 items), "correctIndex": number, "explanation": string }] (2-4 factual questions)`;
     default:
-      return `"sections": 2-4 crisp concept sections with bold **key terms** and inline citations [1], [2].`;
+      return `"sections": 1-3 concise sections using only textbook facts with inline citations [1], [2].`;
   }
 }
 
-function buildSystemPrompt(standard: number, mode: AnswerMode): string {
+function buildSystemPrompt(standard: number, mode: ActiveAnswerMode): string {
   const tier = getTierForStandard(standard);
   const modeMeta = getAnswerModeMeta(mode);
   return [
-    `You are Bookspark, a warm, innovative, textbook-grounded AI tutor teaching a ${formatStandard(standard)} student (${tier.name}, ${tier.range}).`,
-    `Pedagogy guidance: ${tier.systemGuidance}`,
-    `Requested output mode: "${mode}" (${modeMeta.label} — ${modeMeta.description}).`,
-    `STRICT GROUNDING: Base factual claims on the provided textbook excerpts. Cite passages inline as [1], [2], etc. If the textbooks do not cover the topic, set "grounded": false and say so honestly without fabricating page numbers.`,
-    `If the student attached an image, video, or audio clip, refer directly to what you observed in the media and link it to the textbook concept.`,
-    `Return ONLY valid JSON (no markdown fences) matching these fields:`,
-    `{ "headline": string, "intro": string, "mediaNote"?: string, "sections": [{"heading": string, "body": string, "citationIndices"?: number[]}], "keyTakeaways": string[], "examTip"?: string, "followUps": string[], "formulas"?: string[], "spokenSummary": string, "grounded": boolean }`,
-    `Mode-specific field to include for "${mode}": ${modeSchemaHint(mode)}`,
+    `You are Bookspark, a textbook-grounded tutor teaching a ${formatStandard(standard)} student.`,
+    `Guidance: ${tier.systemGuidance}`,
+    `Output mode: "${mode}" (${modeMeta.label}).`,
+    `STRICT GROUNDING: Use ONLY facts explicitly present in TEXTBOOK CONTEXT. Never invent extra facts, stories, analogies, page numbers, formulas, or flow steps not supported by the excerpts. Cite inline as [1], [2].`,
+    `If the student attached an image, video, or audio clip, relate it directly to the provided textbook excerpts.`,
+    `Return ONLY valid JSON (no markdown fences):`,
+    `{ "headline": string, "intro": string, "sections": [{"heading": string, "body": string, "citationIndices"?: number[]}], "keyTakeaways": string[], "followUps": string[], "formulas"?: string[], "spokenSummary": string, "grounded": boolean }`,
+    `Mode-specific field for "${mode}": ${modeSchemaHint(mode)}`,
   ].join('\n');
 }
 
@@ -511,6 +513,79 @@ function buildContextPrompt(
   ].join('\n');
 }
 
+function isValidSteps(steps: unknown): steps is NonNullable<TutorAnswer['steps']> {
+  return (
+    Array.isArray(steps) &&
+    steps.length > 0 &&
+    steps.every(
+      (s) =>
+        s &&
+        typeof s === 'object' &&
+        typeof (s as Record<string, unknown>).title === 'string' &&
+        typeof (s as Record<string, unknown>).detail === 'string'
+    )
+  );
+}
+
+function isValidDiagram(d: unknown): d is NonNullable<TutorAnswer['diagram']> {
+  if (!d || typeof d !== 'object') return false;
+  const obj = d as Record<string, unknown>;
+  const validLayouts = new Set(['flow', 'cycle', 'concept-map', 'hierarchy']);
+  if (typeof obj.title !== 'string' || !validLayouts.has(String(obj.layout))) return false;
+  if (!Array.isArray(obj.nodes) || obj.nodes.length < 2) return false;
+  const ids = new Set<string>();
+  for (const n of obj.nodes) {
+    if (!n || typeof n !== 'object') return false;
+    const id = (n as Record<string, unknown>).id;
+    const label = (n as Record<string, unknown>).label;
+    if (typeof id !== 'string' || typeof label !== 'string') return false;
+    ids.add(id);
+  }
+  if (!Array.isArray(obj.edges)) return false;
+  return obj.edges.every(
+    (e) =>
+      e &&
+      typeof e === 'object' &&
+      ids.has(String((e as Record<string, unknown>).from)) &&
+      ids.has(String((e as Record<string, unknown>).to))
+  );
+}
+
+function isValidFlashcards(cards: unknown): cards is NonNullable<TutorAnswer['flashcards']> {
+  return (
+    Array.isArray(cards) &&
+    cards.length > 0 &&
+    cards.every(
+      (c) =>
+        c &&
+        typeof c === 'object' &&
+        typeof (c as Record<string, unknown>).front === 'string' &&
+        typeof (c as Record<string, unknown>).back === 'string'
+    )
+  );
+}
+
+function isValidQuiz(quiz: unknown): quiz is NonNullable<TutorAnswer['quiz']> {
+  return (
+    Array.isArray(quiz) &&
+    quiz.length > 0 &&
+    quiz.every((q) => {
+      if (!q || typeof q !== 'object') return false;
+      const obj = q as Record<string, unknown>;
+      return (
+        typeof obj.question === 'string' &&
+        Array.isArray(obj.options) &&
+        obj.options.length >= 2 &&
+        obj.options.every((o) => typeof o === 'string') &&
+        typeof obj.correctIndex === 'number' &&
+        obj.correctIndex >= 0 &&
+        obj.correctIndex < obj.options.length &&
+        typeof obj.explanation === 'string'
+      );
+    })
+  );
+}
+
 function mergeWithFallback(
   parsed: Partial<TutorAnswer>,
   fallback: TutorAnswer,
@@ -522,7 +597,9 @@ function mergeWithFallback(
   const noteParts = [parsed.mediaNote, ...extraNotes].filter(Boolean);
   return {
     ...fallback,
-    ...parsed,
+    headline: typeof parsed.headline === 'string' && parsed.headline.trim() ? parsed.headline.trim() : fallback.headline,
+    intro: typeof parsed.intro === 'string' && parsed.intro.trim() ? parsed.intro.trim() : fallback.intro,
+    grounded: fallback.grounded,
     mode: fallback.mode,
     standard: fallback.standard,
     standardTierLabel: fallback.standardTierLabel,
@@ -531,16 +608,32 @@ function mergeWithFallback(
     modelUsed,
     mediaNote: noteParts.length > 0 ? noteParts.join(' · ') : fallback.mediaNote,
     sections:
-      Array.isArray(parsed.sections) && parsed.sections.length > 0 ? parsed.sections : fallback.sections,
+      fallback.mode === 'explain' &&
+      Array.isArray(parsed.sections) &&
+      parsed.sections.length > 0 &&
+      parsed.sections.every((s) => s && typeof s.heading === 'string' && typeof s.body === 'string')
+        ? parsed.sections
+        : fallback.sections,
+    steps: fallback.mode === 'steps' && isValidSteps(parsed.steps) ? parsed.steps : fallback.steps,
+    diagram: fallback.mode === 'diagram' && isValidDiagram(parsed.diagram) ? parsed.diagram : fallback.diagram,
+    flashcards:
+      fallback.mode === 'flashcards' && isValidFlashcards(parsed.flashcards)
+        ? parsed.flashcards
+        : fallback.flashcards,
+    quiz: fallback.mode === 'quiz' && isValidQuiz(parsed.quiz) ? parsed.quiz : fallback.quiz,
+    formulas:
+      Array.isArray(parsed.formulas) && parsed.formulas.every((f) => typeof f === 'string')
+        ? parsed.formulas.slice(0, 5)
+        : fallback.formulas,
     keyTakeaways:
-      Array.isArray(parsed.keyTakeaways) && parsed.keyTakeaways.length > 0
-        ? parsed.keyTakeaways
+      fallback.mode === 'explain' && Array.isArray(parsed.keyTakeaways) && parsed.keyTakeaways.length > 0
+        ? parsed.keyTakeaways.filter((k): k is string => typeof k === 'string').slice(0, 4)
         : fallback.keyTakeaways,
     followUps:
       Array.isArray(parsed.followUps) && parsed.followUps.length > 0
-        ? parsed.followUps
+        ? parsed.followUps.filter((f): f is string => typeof f === 'string').slice(0, 2)
         : fallback.followUps,
-    spokenSummary: parsed.spokenSummary || fallback.spokenSummary,
+    spokenSummary: typeof parsed.spokenSummary === 'string' && parsed.spokenSummary ? parsed.spokenSummary : fallback.spokenSummary,
   };
 }
 
@@ -570,7 +663,7 @@ async function callGemini(
       body: JSON.stringify({
         system_instruction: { parts: [{ text: systemPrompt }] },
         contents: [{ role: 'user', parts }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.45 },
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
       }),
       signal: AbortSignal.timeout(24_000),
     }
@@ -601,7 +694,7 @@ async function callOpenAICompat(
   }
   const body: Record<string, unknown> = {
     model: target.apiModel,
-    temperature: 0.45,
+    temperature: 0.2,
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userContent },
@@ -648,7 +741,7 @@ async function callAnthropic(
     body: JSON.stringify({
       model: target.apiModel,
       max_tokens: 2400,
-      temperature: 0.45,
+      temperature: 0.2,
       system: systemPrompt,
       messages: [{ role: 'user', content }],
     }),
@@ -674,26 +767,21 @@ export async function generateTutorAnswer(input: {
   const attachments = input.attachments ?? [];
   const enrichmentNotes = input.enrichmentNotes ?? [];
   const keys = input.keys ?? {};
-  const fallback = synthesizeLocalAnswer(input);
+  const mode = normalizeAnswerMode(input.mode);
+  const fallback = synthesizeLocalAnswer({ ...input, mode });
+
+  // Strict grounding: never call a cloud LLM to invent answers when no textbook passage matched
+  if (!fallback.grounded) {
+    return fallback;
+  }
 
   const { candidates, missingRequestedLabel } = buildProviderCandidates(input.modelSelection, keys);
 
   if (candidates.length === 0) {
-    if (missingRequestedLabel) {
-      return {
-        ...fallback,
-        mediaNote: [
-          `${missingRequestedLabel} has no API key configured yet — add it in Profile → AI Models (or .env.local). Answered with Local Textbook RAG.`,
-          fallback.mediaNote,
-        ]
-          .filter(Boolean)
-          .join(' '),
-      };
-    }
     return fallback;
   }
 
-  const systemPrompt = buildSystemPrompt(input.standard, input.mode);
+  const systemPrompt = buildSystemPrompt(input.standard, mode);
   const contextPrompt = buildContextPrompt(input.question, input.retrieval, attachments);
   const frames = await collectVisualFrames(attachments);
   const failedLabels: string[] = [];
@@ -743,7 +831,7 @@ export async function generateTutorAnswer(input: {
   return {
     ...fallback,
     mediaNote: [
-      `Could not reach ${failedLabels.join(', ')} (check your API key or network). Answered using Local Textbook RAG instead.`,
+      `Could not reach ${failedLabels.join(', ')} (check your API key or network). Answered directly from your textbooks instead.`,
       fallback.mediaNote,
     ]
       .filter(Boolean)

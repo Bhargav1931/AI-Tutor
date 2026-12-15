@@ -115,7 +115,6 @@ export function SubjectsClient({
           {subjectSlugs.map((slug) => {
             const meta = getSubjectMeta(slug);
             const list = stdChapters.filter((c) => c.subjectSlug === slug);
-            const totalChunks = list.reduce((sum, c) => sum + c.chunkCount, 0);
             const doneCount = list.filter((c) => user.completedChapterIds.includes(c.id)).length;
 
             return (
@@ -190,7 +189,7 @@ export function SubjectsClient({
 
                 <div className="flex items-center justify-between border-t border-paper-border bg-paper-linen/40 px-5 py-3 text-xs">
                   <span className="text-ink-muted">
-                    {doneCount}/{list.length} completed · {totalChunks} RAG chunks
+                    {doneCount}/{list.length} completed
                   </span>
                   <div className="flex items-center gap-3">
                     <Link

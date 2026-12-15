@@ -9,24 +9,21 @@ import {
   Award,
   BookCheck,
   BookOpen,
-  Database,
   Film,
   Flame,
   ImagePlus,
   Loader2,
   MessageSquareText,
   Mic,
-  Presentation,
   RefreshCw,
-  Upload,
 } from 'lucide-react';
-import type { AnswerMode, SubjectSlug, TextbookChapter } from '@/types';
+import type { SubjectSlug, TextbookChapter } from '@/types';
 import { useUser } from './UserContext';
-import { ANSWER_MODES, formatStandard, getTierForStandard } from '@/lib/standards';
+import { formatStandard } from '@/lib/standards';
 import { getSubjectMeta, getSubjectsForStandard } from '@/lib/subjects';
 import { getStarterPromptsForStandard } from '@/data/textbooks';
 import { cn, formatRelativeTime } from '@/lib/utils';
-import { ModeIcon, SubjectIcon } from './SubjectIcon';
+import { SubjectIcon } from './SubjectIcon';
 
 interface DashboardClientProps {
   chapters: Array<
@@ -52,7 +49,7 @@ export function DashboardClient({
   savedNoteCount: initialSavedNoteCount,
   needsHydration = false,
 }: DashboardClientProps) {
-  const { user, engine } = useUser();
+  const { user } = useUser();
   const router = useRouter();
   const [chapters, setChapters] = useState(initialChapters);
   const [recentChats, setRecentChats] = useState(initialRecentChats);
@@ -60,7 +57,6 @@ export function DashboardClient({
   const [hydrating, setHydrating] = useState(needsHydration);
   const [hydrateError, setHydrateError] = useState<string | null>(null);
   const [quickPrompt, setQuickPrompt] = useState('');
-  const [quickMode, setQuickMode] = useState<AnswerMode>(user.preferredMode || 'explain');
 
   const hydrateDashboard = useCallback(async () => {
     setHydrating(true);
@@ -98,7 +94,6 @@ export function DashboardClient({
     );
   }
 
-  const tier = getTierForStandard(user.standard);
   const myChapters = chapters.filter((c) => c.standard === user.standard);
   const completedInMyStd = myChapters.filter((c) =>
     user.completedChapterIds.includes(c.id)
@@ -117,7 +112,6 @@ export function DashboardClient({
     e.preventDefault();
     const params = new URLSearchParams();
     if (quickPrompt.trim()) params.set('prompt', quickPrompt.trim());
-    params.set('mode', quickMode);
     router.push(`/tutor?${params.toString()}`);
   }
 
@@ -141,45 +135,16 @@ export function DashboardClient({
 
       {/* Greeting + Quick Ask */}
       <section className="rounded-3xl border border-paper-border bg-white p-6 shadow-card sm:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-forest">
-              {formatStandard(user.standard)} · {tier.name} · {user.board}
-            </p>
-            <h1 className="mt-1 font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
-              Ready to study, {firstName}?
-            </h1>
-            <p className="mt-1.5 text-sm text-ink-secondary">
-              Ask any question from your {formatStandard(user.standard)} textbooks — or open a subject shelf below.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href="/board"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-forest-border bg-forest-tint px-3.5 py-2 text-xs font-semibold text-forest transition hover:bg-forest hover:text-white"
-            >
-              <Presentation className="h-3.5 w-3.5" />
-              AI Board
-            </Link>
-            <Link
-              href="/records"
-              title={`Student database backend: ${engine.storageLabel}`}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-xs font-semibold text-emerald-900 transition hover:bg-emerald-100/70"
-            >
-              <Database className="h-3.5 w-3.5 text-emerald-700" />
-              My Records
-            </Link>
-            <Link
-              href="/library"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-paper-strong bg-paper px-3.5 py-2 text-xs font-semibold text-ink transition hover:border-forest-border hover:bg-forest-tint hover:text-forest"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              Upload / Import URL
-            </Link>
-          </div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-forest">
+            {formatStandard(user.standard)} · {user.board}
+          </p>
+          <h1 className="mt-1 font-serif text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+            Ready to study, {firstName}?
+          </h1>
         </div>
 
-        <form onSubmit={launchTutor} className="mt-5 space-y-2.5">
+        <form onSubmit={launchTutor} className="mt-5">
           <div className="flex flex-col gap-2 rounded-2xl border border-paper-strong bg-paper p-2 sm:flex-row sm:items-center focus-within:border-forest focus-within:bg-white focus-within:ring-2 focus-within:ring-forest/15">
             <input
               type="text"
@@ -205,26 +170,6 @@ export function DashboardClient({
                 Ask Tutor <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-medium text-ink-muted">Style:</span>
-            {ANSWER_MODES.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setQuickMode(m.id)}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition',
-                  quickMode === m.id
-                    ? 'border-forest bg-forest-tint text-forest'
-                    : 'border-paper-border bg-white text-ink-muted hover:text-ink'
-                )}
-              >
-                <ModeIcon mode={m.id} className="h-3 w-3" />
-                {m.shortLabel}
-              </button>
-            ))}
           </div>
         </form>
       </section>
@@ -299,7 +244,6 @@ export function DashboardClient({
             const done = subChapters.filter((c) =>
               user.completedChapterIds.includes(c.id)
             ).length;
-            const chunks = subChapters.reduce((sum, c) => sum + c.chunkCount, 0);
             const pct = subChapters.length > 0 ? Math.round((done / subChapters.length) * 100) : 0;
 
             return (
@@ -341,7 +285,7 @@ export function DashboardClient({
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-ink-muted">
                     <span>{done}/{subChapters.length} read</span>
-                    <span>{chunks} indexed chunks</span>
+                    <span>{pct}%</span>
                   </div>
                 </div>
               </Link>

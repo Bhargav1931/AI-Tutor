@@ -3,20 +3,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowUp,
-  Camera,
   FileAudio,
   Film,
   ImagePlus,
   Loader2,
   Mic,
-  Sparkles,
   Square,
-  Video,
   X,
 } from 'lucide-react';
 import type { AnswerMode, MessageAttachment } from '@/types';
 import { ANSWER_MODES } from '@/lib/standards';
-import { SAMPLE_DIAGRAMS } from '@/data/textbooks';
 import { cn, formatBytes, formatDuration } from '@/lib/utils';
 import { ModeIcon } from '@/components/SubjectIcon';
 
@@ -174,16 +170,14 @@ export function PromptComposer({
   onSubmit,
   disabled = false,
   multimodalCloud,
-  placeholder = 'Ask anything from your textbooks — or attach a photo, video, or voice note…',
+  placeholder = 'Ask a question from your textbooks…',
 }: PromptComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
-  const audioInputRef = useRef<HTMLInputElement>(null);
 
   const [uploadingLabel, setUploadingLabel] = useState<string | null>(null);
   const [mediaError, setMediaError] = useState<string | null>(null);
-  const [samplesOpen, setSamplesOpen] = useState(false);
   const [dragOver, setDragOver] = useState(false);
 
   // Voice recording state
@@ -200,16 +194,6 @@ export function PromptComposer({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const voiceTranscriptAccRef = useRef('');
 
-  // Camera / Video capture modal
-  const [captureMode, setCaptureMode] = useState<'photo' | 'video' | null>(null);
-  const [recordingVideo, setRecordingVideo] = useState(false);
-  const [videoSeconds, setVideoSeconds] = useState(0);
-  const previewVideoRef = useRef<HTMLVideoElement>(null);
-  const camStreamRef = useRef<MediaStream | null>(null);
-  const camRecorderRef = useRef<MediaRecorder | null>(null);
-  const camChunksRef = useRef<Blob[]>([]);
-  const camTimerRef = useRef<number | null>(null);
-
   // Auto-resize textarea
   useEffect(() => {
     const el = textareaRef.current;
@@ -222,7 +206,6 @@ export function PromptComposer({
   useEffect(() => {
     return () => {
       cleanupVoice();
-      cleanupCamera();
     };
   }, []);
 
@@ -239,14 +222,6 @@ export function PromptComposer({
     speechRecRef.current = null;
     audioCtxRef.current?.close().catch(() => undefined);
     audioCtxRef.current = null;
-  }
-
-  function cleanupCamera() {
-    if (camTimerRef.current) window.clearInterval(camTimerRef.current);
-    camStreamRef.current?.getTracks().forEach((t) => t.stop());
-    camStreamRef.current = null;
-    setRecordingVideo(false);
-    setVideoSeconds(0);
   }
 
   async function handleFiles(fileList: FileList | File[]) {
@@ -318,37 +293,6 @@ export function PromptComposer({
         setUploadingLabel(null);
       }
     }
-  }
-
-  function addSampleDiagram(sample: (typeof SAMPLE_DIAGRAMS)[number]) {
-    setSamplesOpen(false);
-    setMediaError(null);
-    const attId = `att_${sample.id}_${Date.now()}`;
-    const att: MessageAttachment = {
-      id: attId,
-      kind: 'image',
-      name: `${sample.label}.svg`,
-      mimeType: sample.mimeType,
-      size: sample.size,
-      url: sample.url,
-      width: sample.width,
-      height: sample.height,
-      caption: sample.caption,
-      sampleTopicHint: sample.sampleTopicHint,
-    };
-    onAttachmentsChange((prev) => [...prev.slice(0, 3), att]);
-    // Rasterize SVG to a compact JPEG so cloud vision models (Gemini/GPT-4o/Claude) can inspect it directly
-    createCompactImageDataUrl(sample.url, 1024, 0.85).then((compact) => {
-      if (!compact) return;
-      onAttachmentsChange((prev) =>
-        prev.map((a) => (a.id === attId ? { ...a, inlineDataUrl: compact.dataUrl } : a))
-      );
-    });
-    if (!value.trim()) onChange(sample.suggestedQuestion);
-    if (sample.id === 'sample-triangle' || sample.id === 'sample-circuit') {
-      onModeChange('steps');
-    }
-    textareaRef.current?.focus();
   }
 
   // ===== VOICE RECORDING + LIVE TRANSCRIPTION =====
@@ -501,100 +445,6 @@ export function PromptComposer({
     }
   }
 
-  // ===== CAMERA / VIDEO CAPTURE MODAL =====
-  async function openCapture(kind: 'photo' | 'video') {
-    setMediaError(null);
-    setCaptureMode(kind);
-    try {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setMediaError('Camera access is not supported here. Use the file upload button instead.');
-        setCaptureMode(null);
-        return;
-      }
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 1280 } },
-        audio: kind === 'video',
-      });
-      camStreamRef.current = stream;
-      setTimeout(() => {
-        if (previewVideoRef.current) {
-          previewVideoRef.current.srcObject = stream;
-          previewVideoRef.current.play().catch(() => undefined);
-        }
-      }, 60);
-    } catch {
-      setMediaError('Camera permission denied or no camera detected. You can upload an image or video file instead.');
-      cleanupCamera();
-      setCaptureMode(null);
-    }
-  }
-
-  async function snapPhoto() {
-    const video = previewVideoRef.current;
-    if (!video) return;
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth || 1024;
-    canvas.height = video.videoHeight || 768;
-    canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob((b) => r(b), 'image/jpeg', 0.85));
-    cleanupCamera();
-    setCaptureMode(null);
-    if (!blob) return;
-    try {
-      setUploadingLabel('Uploading snapshot…');
-      const uploaded = await uploadMediaFile(blob, `notebook-photo-${Date.now()}.jpg`);
-      onAttachmentsChange((prev) => [...prev.slice(0, 3), uploaded]);
-    } catch (err) {
-      setMediaError(err instanceof Error ? err.message : 'Failed to upload photo.');
-    } finally {
-      setUploadingLabel(null);
-    }
-  }
-
-  function startVideoCapture() {
-    const stream = camStreamRef.current;
-    if (!stream) return;
-    const mimeType = MediaRecorder.isTypeSupported('video/webm') ? 'video/webm' : '';
-    const rec = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
-    camRecorderRef.current = rec;
-    camChunksRef.current = [];
-    rec.ondataavailable = (e) => {
-      if (e.data.size > 0) camChunksRef.current.push(e.data);
-    };
-    rec.start();
-    setRecordingVideo(true);
-    const startedAt = Date.now();
-    camTimerRef.current = window.setInterval(() => {
-      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
-      setVideoSeconds(elapsed);
-      if (elapsed >= 30) stopVideoCapture();
-    }, 250);
-  }
-
-  async function stopVideoCapture() {
-    const rec = camRecorderRef.current;
-    if (!rec) return;
-    const blob = await new Promise<Blob>((resolve) => {
-      rec.onstop = () =>
-        resolve(new Blob(camChunksRef.current, { type: rec.mimeType || 'video/webm' }));
-      rec.stop();
-    });
-    cleanupCamera();
-    setCaptureMode(null);
-    try {
-      setUploadingLabel('Uploading recorded video & extracting keyframes…');
-      const uploaded = await uploadMediaFile(blob, `study-clip-${Date.now()}.webm`);
-      const { keyframes, durationSec } = await extractVideoKeyframes(blob, 3);
-      uploaded.keyframes = keyframes;
-      uploaded.durationSec = durationSec || Math.max(1, videoSeconds);
-      onAttachmentsChange((prev) => [...prev.slice(0, 3), uploaded]);
-    } catch (err) {
-      setMediaError(err instanceof Error ? err.message : 'Failed to save video.');
-    } finally {
-      setUploadingLabel(null);
-    }
-  }
-
   function updateCaption(id: string, caption: string) {
     onAttachmentsChange((prev) => prev.map((a) => (a.id === id ? { ...a, caption } : a)));
   }
@@ -623,16 +473,6 @@ export function PromptComposer({
         ref={videoInputRef}
         type="file"
         accept="video/mp4,video/webm,video/quicktime"
-        className="hidden"
-        onChange={(e) => {
-          if (e.target.files) handleFiles(e.target.files);
-          e.target.value = '';
-        }}
-      />
-      <input
-        ref={audioInputRef}
-        type="file"
-        accept="audio/mpeg,audio/mp3,audio/wav,audio/ogg,audio/webm,audio/mp4"
         className="hidden"
         onChange={(e) => {
           if (e.target.files) handleFiles(e.target.files);
@@ -749,7 +589,7 @@ export function PromptComposer({
                       placeholder={
                         multimodalCloud
                           ? 'Optional note about this file…'
-                          : 'Describe diagram/topic (boosts offline RAG)…'
+                          : 'Briefly describe this image or topic…'
                       }
                       className="w-full rounded-md border border-paper-border bg-white px-2 py-1 text-[11px] text-ink placeholder:text-ink-muted focus:border-forest focus:outline-none"
                     />
@@ -844,7 +684,7 @@ export function PromptComposer({
               type="button"
               onClick={() => imageInputRef.current?.click()}
               disabled={disabled || recordingVoice}
-              title="Upload an image or textbook photo"
+              title="Attach an image or textbook photo"
               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition hover:bg-paper-linen hover:text-forest disabled:opacity-50"
             >
               <ImagePlus className="h-4 w-4 text-forest" />
@@ -853,20 +693,9 @@ export function PromptComposer({
 
             <button
               type="button"
-              onClick={() => openCapture('photo')}
-              disabled={disabled || recordingVoice}
-              title="Capture a photo with your camera"
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-ink-secondary transition hover:bg-paper-linen hover:text-forest disabled:opacity-50"
-            >
-              <Camera className="h-4 w-4 text-ink-muted" />
-              <span className="hidden sm:inline">Camera</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => videoInputRef.current?.click()}
               disabled={disabled || recordingVoice}
-              title="Upload a short study video (extracts keyframes)"
+              title="Attach a short study video"
               className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition hover:bg-paper-linen hover:text-forest disabled:opacity-50"
             >
               <Film className="h-4 w-4 text-[#234B8A]" />
@@ -875,20 +704,9 @@ export function PromptComposer({
 
             <button
               type="button"
-              onClick={() => openCapture('video')}
-              disabled={disabled || recordingVoice}
-              title="Record a short video clip"
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-ink-secondary transition hover:bg-paper-linen hover:text-forest disabled:opacity-50"
-            >
-              <Video className="h-4 w-4 text-ink-muted" />
-              <span className="hidden sm:inline">Record</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => (recordingVoice ? stopVoiceRecording(true) : startVoiceRecording())}
               disabled={disabled}
-              title="Ask with your voice (records + live transcribes)"
+              title="Ask with your voice"
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition disabled:opacity-50',
                 recordingVoice
@@ -899,55 +717,6 @@ export function PromptComposer({
               <Mic className={cn('h-4 w-4', recordingVoice ? 'text-white' : 'text-ochre')} />
               <span>Voice</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => audioInputRef.current?.click()}
-              disabled={disabled || recordingVoice}
-              title="Upload an audio clip"
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-ink-secondary transition hover:bg-paper-linen hover:text-forest disabled:opacity-50"
-            >
-              <FileAudio className="h-4 w-4 text-ink-muted" />
-              <span className="hidden md:inline">Audio</span>
-            </button>
-
-            {/* Sample Textbook Diagram Popover */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setSamplesOpen((o) => !o)}
-                disabled={disabled || recordingVoice}
-                className="inline-flex items-center gap-1 rounded-lg border border-paper-border bg-paper px-2.5 py-1 text-xs font-medium text-ink-secondary transition hover:border-forest-border hover:text-forest"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-ochre" />
-                <span>Sample diagram</span>
-              </button>
-              {samplesOpen && (
-                <div className="absolute bottom-full left-0 z-30 mb-2 w-72 rounded-xl border border-paper-strong bg-white p-2 shadow-card">
-                  <p className="px-2 py-1 text-[11px] font-semibold text-ink-muted">
-                    Try a sample textbook image:
-                  </p>
-                  {SAMPLE_DIAGRAMS.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => addSampleDiagram(s)}
-                      className="flex w-full items-center gap-2.5 rounded-lg p-2 text-left transition hover:bg-paper-linen"
-                    >
-                      <img
-                        src={s.url}
-                        alt={s.label}
-                        className="h-10 w-14 shrink-0 rounded border border-paper-border bg-paper object-cover"
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-ink">{s.label}</p>
-                        <p className="text-[10px] text-ink-muted">{s.subject}</p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
           </div>
 
           <button
@@ -961,77 +730,13 @@ export function PromptComposer({
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
               <>
-                <span>Ask Tutor</span>
+                <span>Ask</span>
                 <ArrowUp className="h-4 w-4" />
               </>
             )}
           </button>
         </div>
       </div>
-
-      {/* Camera / Video Capture Modal */}
-      {captureMode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-paper-strong bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-paper-border px-4 py-3">
-              <h4 className="text-sm font-semibold text-ink">
-                {captureMode === 'photo' ? 'Capture Textbook Photo' : 'Record Study Video (max 30s)'}
-              </h4>
-              <button
-                type="button"
-                onClick={() => {
-                  cleanupCamera();
-                  setCaptureMode(null);
-                }}
-                className="rounded-lg p-1 text-ink-muted hover:bg-paper-linen"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="relative bg-ink">
-              <video
-                ref={previewVideoRef}
-                muted
-                playsInline
-                className="aspect-video w-full object-cover"
-              />
-              {recordingVideo && (
-                <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-1 font-mono text-xs font-semibold text-white">
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-white" />
-                  REC {formatDuration(videoSeconds)}
-                </span>
-              )}
-            </div>
-            <div className="flex items-center justify-end gap-2 bg-paper px-4 py-3">
-              {captureMode === 'photo' ? (
-                <button
-                  type="button"
-                  onClick={snapPhoto}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-forest px-4 py-2 text-xs font-semibold text-white hover:bg-forest-hover"
-                >
-                  <Camera className="h-4 w-4" /> Capture & Attach
-                </button>
-              ) : recordingVideo ? (
-                <button
-                  type="button"
-                  onClick={stopVideoCapture}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
-                >
-                  <Square className="h-3.5 w-3.5" /> Stop & Attach
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={startVideoCapture}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-forest px-4 py-2 text-xs font-semibold text-white hover:bg-forest-hover"
-                >
-                  <Video className="h-4 w-4" /> Start Recording
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

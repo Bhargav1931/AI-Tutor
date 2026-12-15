@@ -8,7 +8,7 @@ import type {
   TextbookChapter,
   TextbookChunk,
 } from '@/types';
-import { formatStandard, getTierForStandard } from '@/lib/standards';
+import { formatStandard } from '@/lib/standards';
 import { getSubjectMeta } from '@/lib/subjects';
 import type { RetrievalResult } from '@/lib/rag/retriever';
 import type { ResolvedApiKeys } from '@/lib/api-keys';
@@ -57,42 +57,21 @@ function mapDiagramLayout(raw?: string): BoardLayout {
   return 'big-picture';
 }
 
-function inferLayoutFromChunk(primary: TextbookChunk, hint?: BoardLayout | 'auto'): BoardLayout {
-  if (hint && hint !== 'auto') return hint;
+function inferLayoutFromChunk(primary: TextbookChunk): BoardLayout {
   if (primary.diagram?.layout) return mapDiagramLayout(primary.diagram.layout);
-  if (/cycle|repeats|water cycle|rock cycle|season|orbit|loop|stage/i.test(`${primary.chapterTitle} ${primary.sectionHeading} ${primary.text}`)) {
-    return 'cycle';
-  }
-  if (/step|first|then|next|process|becomes|turns into|input|output|reaction|digest/i.test(primary.text)) {
-    return 'flow';
-  }
-  if (/types of|kinds of|parts of|classif|layers|branches|states of/i.test(`${primary.chapterTitle} ${primary.sectionHeading}`)) {
-    return 'breakdown';
-  }
+  // Without an authored diagram, always use a neutral hub-and-spoke map
+  // so we never invent sequential "flow" or repeating "cycle" arrows.
   return 'big-picture';
 }
 
-function defaultAnalogyForChunk(primary: TextbookChunk, standard: number): string {
-  if (primary.analogyHint) return clip(primary.analogyHint, 155);
-  const t = primary.chapterTitle;
-  if (standard <= 5) {
-    return `Think of “${clip(t, 28)}” like a busy little kitchen — each part has one simple job so the whole thing works together!`;
-  }
-  if (standard <= 8) {
-    return `Imagine “${clip(t, 28)}” as a team relay: one piece sets up the next, and every box on the board plays a clear role.`;
-  }
-  return `Model “${clip(t, 28)}” as a connected system: identify the core driver first, then trace what changes when each link shifts.`;
-}
-
 function buildGroundedLocalBoard(params: GenerateBoardParams): ConceptBoard {
-  const { topic, standard, retrieval, chapters, layoutHint } = params;
-  const tier = getTierForStandard(standard);
+  const { topic, standard, retrieval, chapters } = params;
   const top = retrieval.ranked[0];
   const primary = top.chunk;
   const secondary = retrieval.ranked[1]?.chunk;
   const chapter = chapters.find((c) => c.id === primary.chapterId);
   const subjectMeta = getSubjectMeta(primary.subjectSlug);
-  const layout = inferLayoutFromChunk(primary, layoutHint);
+  const layout = inferLayoutFromChunk(primary);
 
   // Collect key terms & key points across top chunks
   const keyTerms: Array<{ term: string; def: string }> = [];
@@ -119,15 +98,15 @@ function buildGroundedLocalBoard(params: GenerateBoardParams): ConceptBoard {
   const nodes: ConceptNodeInput[] = [];
   const edges: ConceptEdgeInput[] = [];
 
-  if (primary.diagram && primary.diagram.nodes.length >= 3 && (!layoutHint || layoutHint === 'auto')) {
+  if (primary.diagram && primary.diagram.nodes.length >= 2) {
     primary.diagram.nodes.slice(0, 6).forEach((dn) => {
       nodes.push({
         id: dn.id,
         label: clip(dn.label, 30),
         sublabel: dn.sublabel ? clip(dn.sublabel, 48) : undefined,
         detail: dn.sublabel
-          ? `${dn.label} — ${dn.sublabel} (from ${primary.chapterTitle}, p. ${primary.page})`
-          : `${dn.label} is a key part of ${primary.chapterTitle} (p. ${primary.page}).`,
+          ? `${dn.label} — ${dn.sublabel} (${primary.chapterTitle}, p. ${primary.page})`
+          : `${dn.label} (${primary.chapterTitle}, p. ${primary.page}).`,
         role: dn.role ?? 'primary',
         citationIndex: 1,
       });
@@ -140,15 +119,15 @@ function buildGroundedLocalBoard(params: GenerateBoardParams): ConceptBoard {
       });
     });
   } else {
-    // Build crisp nodes from key terms / chapter sections / key points
+    // Build strictly verified nodes from key terms, chapter sections, or key points
     const items: Array<{ label: string; sub: string; detail: string }> =
-      keyTerms.length >= 3
+      keyTerms.length >= 2
         ? keyTerms.slice(0, 5).map((kt) => ({
             label: clip(kt.term, 26),
             sub: clip(kt.def, 48),
             detail: `${kt.term}: ${kt.def}`,
           }))
-        : (chapter?.sections.length ?? 0) >= 3
+        : (chapter?.sections.length ?? 0) >= 2
           ? chapter!.sections.slice(0, 5).map((sec) => ({
               label: clip(sec.heading, 26),
               sub: clip(firstSentence(sec.content), 48),
@@ -158,82 +137,33 @@ function buildGroundedLocalBoard(params: GenerateBoardParams): ConceptBoard {
               const [head, ...rest] = kp.split(/[:—–-]/);
               const body = rest.join(':').trim() || kp;
               return {
-                label: head && head.trim().length <= 28 ? clip(head, 26) : `Key Idea ${i + 1}`,
+                label: head && head.trim().length <= 28 ? clip(head, 26) : `Point ${i + 1}`,
                 sub: clip(body, 48),
                 detail: kp,
               };
             });
 
-    if (items.length < 3) {
-      items.push(
-        {
-          label: 'Core Definition',
-          sub: clip(firstSentence(primary.text), 48),
-          detail: firstSentence(primary.text),
-        },
-        {
-          label: secondary ? clip(secondary.sectionHeading, 26) : 'Why It Matters',
-          sub: clip(secondary ? firstSentence(secondary.text) : chapter?.summary || primary.text, 48),
-          detail: secondary ? firstSentence(secondary.text) : chapter?.summary || firstSentence(primary.text),
-        }
-      );
-    }
-
     const coreTitle = clip(primary.sectionHeading || primary.chapterTitle, 28);
 
-    if (layout === 'flow') {
-      items.slice(0, 4).forEach((it, i, arr) => {
-        nodes.push({
-          id: `f${i}`,
-          label: it.label,
-          sublabel: it.sub,
-          detail: it.detail,
-          role: i === 0 ? 'input' : i === arr.length - 1 ? 'outcome' : i === 1 ? 'core' : 'primary',
-          citationIndex: 1,
-        });
-      });
-      for (let i = 0; i < nodes.length - 1; i++) {
-        edges.push({ from: nodes[i].id, to: nodes[i + 1].id, label: `then` });
-      }
-    } else if (layout === 'cycle') {
-      items.slice(0, 5).forEach((it, i) => {
-        nodes.push({
-          id: `c${i}`,
-          label: it.label,
-          sublabel: it.sub,
-          detail: it.detail,
-          role: i === 0 ? 'core' : i % 2 === 1 ? 'input' : 'outcome',
-          citationIndex: 1,
-        });
-      });
-      for (let i = 0; i < nodes.length; i++) {
-        edges.push({
-          from: nodes[i].id,
-          to: nodes[(i + 1) % nodes.length].id,
-        });
-      }
-    } else {
-      // 'big-picture' or 'breakdown'
+    nodes.push({
+      id: 'core',
+      label: coreTitle,
+      sublabel: `Class ${primary.standard} · p. ${primary.page}`,
+      detail: `${primary.chapterTitle} — ${chapter?.summary || firstSentence(primary.text)}`,
+      role: 'core',
+      citationIndex: 1,
+    });
+    items.slice(0, 5).forEach((it, i) => {
       nodes.push({
-        id: 'core',
-        label: coreTitle,
-        sublabel: `Class ${primary.standard} · p. ${primary.page}`,
-        detail: `${primary.chapterTitle} — ${chapter?.summary || firstSentence(primary.text)}`,
-        role: 'core',
+        id: `s${i}`,
+        label: it.label,
+        sublabel: it.sub,
+        detail: it.detail,
+        role: i === 0 ? 'input' : i === 1 ? 'outcome' : i % 2 === 0 ? 'primary' : 'secondary',
         citationIndex: 1,
       });
-      items.slice(0, layout === 'breakdown' ? 4 : 5).forEach((it, i) => {
-        nodes.push({
-          id: `s${i}`,
-          label: it.label,
-          sublabel: it.sub,
-          detail: it.detail,
-          role: i === 0 ? 'input' : i === 1 ? 'outcome' : i % 2 === 0 ? 'primary' : 'secondary',
-          citationIndex: 1,
-        });
-        edges.push({ from: 'core', to: `s${i}` });
-      });
-    }
+      edges.push({ from: 'core', to: `s${i}` });
+    });
   }
 
   const title = clip(
@@ -247,8 +177,10 @@ function buildGroundedLocalBoard(params: GenerateBoardParams): ConceptBoard {
   const oneLinerRaw = chapter?.summary || firstSentence(primary.text);
   const oneLiner = clip(oneLinerRaw, 108);
   const formula = primary.formulas[0] || secondary?.formulas[0];
-  const roughAnalogy = defaultAnalogyForChunk(primary, standard);
+  // Only include an analogy when the textbook actually provides one
+  const roughAnalogy = primary.analogyHint ? clip(primary.analogyHint, 155) : undefined;
   const commonMistake = primary.myth || secondary?.myth;
+  const hasRightRail = Boolean(roughAnalogy || commonMistake);
   const bottomLine = clip(
     keyPoints[0] || firstSentence(primary.text),
     formula ? 120 : 190
@@ -261,57 +193,52 @@ function buildGroundedLocalBoard(params: GenerateBoardParams): ConceptBoard {
     .join(' and ');
   const step3Names = nodes
     .filter((nd) => nd.role !== 'core')
-    .slice(2, 4)
+    .slice(2, 5)
     .map((nd) => nd.label)
-    .join(' and ');
-
-  const tonePrefix =
-    standard <= 5
-      ? 'Start simple!'
-      : standard <= 8
-        ? 'Here is the rough picture:'
-        : 'Start with the core mechanism:';
+    .join(', ');
 
   const steps: BoardStep[] = [
     {
       step: 1,
-      title: '1. The Big Picture',
-      shortTitle: 'Big Picture',
-      narration: `${tonePrefix} ${oneLiner} Everything else we draw on this board connects right back to “${title}”.`,
+      title: '1. Overview',
+      shortTitle: 'Overview',
+      narration: oneLiner,
       takeaway: oneLiner,
     },
     {
       step: 2,
-      title: '2. Main Building Blocks',
-      shortTitle: 'Key Pieces',
+      title: '2. Key Concepts',
+      shortTitle: 'Key Terms',
       narration: step2Names
-        ? `Next, look at the first key pieces: ${step2Names}. Click any box on the board to inspect its textbook note.`
-        : `Next, notice the main ingredients that kick off ${title}.`,
+        ? `Core ideas: ${step2Names}. Select any box to read its textbook definition.`
+        : `Key parts of ${title}.`,
       takeaway: clip(keyPoints[0] || firstSentence(primary.text), 110),
     },
     {
       step: 3,
-      title: '3. How It Connects & Works',
-      shortTitle: 'How It Works',
+      title: hasRightRail ? '3. Connections' : '3. Full Picture & Takeaway',
+      shortTitle: hasRightRail ? 'Connections' : 'Takeaway',
       narration: `${
-        step3Names
-          ? `Follow the arrows to ${step3Names} to see how the pieces link together.`
-          : `Follow the arrows to see the cause-and-effect flow.`
-      }${formula ? ` Keep an eye on the key rule at the bottom: ${formula}.` : ''}`,
-      takeaway: formula
-        ? `Key rule: ${formula}`
-        : clip(keyPoints[1] || firstSentence(secondary?.text || primary.text), 110),
-    },
-    {
-      step: 4,
-      title: '4. Easy Way to Remember',
-      shortTitle: 'Intuition',
-      narration: `Finally, glance at the sticky note on the right: ${roughAnalogy}${
-        commonMistake ? ` Watch out for the common mix-up: ${commonMistake.truth}` : ''
-      }`,
-      takeaway: bottomLine,
+        step3Names ? `Related elements: ${step3Names}.` : ''
+      }${formula ? ` Formula: ${formula}.` : ''}${!hasRightRail ? ` ${bottomLine}` : ''}`.trim() || bottomLine,
+      takeaway: formula ? formula : clip(keyPoints[1] || bottomLine, 110),
     },
   ];
+
+  if (hasRightRail) {
+    steps.push({
+      step: 4,
+      title: '4. Notes & Common Mistakes',
+      shortTitle: 'Notes',
+      narration: [
+        roughAnalogy ? roughAnalogy : '',
+        commonMistake ? `Watch out: ${commonMistake.truth}` : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+      takeaway: bottomLine,
+    });
+  }
 
   const elements = compileBoardLayout({
     title,
@@ -328,17 +255,10 @@ function buildGroundedLocalBoard(params: GenerateBoardParams): ConceptBoard {
   });
 
   const followUps: string[] = [];
-  if (chapter) {
-    for (const sec of chapter.sections) {
-      if (sec.heading !== primary.sectionHeading && followUps.length < 2) {
-        followUps.push(sec.heading);
-      }
-    }
-  }
   const sameStdOther = chapters.find(
     (c) => c.standard === standard && c.id !== primary.chapterId
   );
-  if (sameStdOther && followUps.length < 3) followUps.push(sameStdOther.title);
+  if (sameStdOther) followUps.push(sameStdOther.title);
 
   return {
     id: `brd_${crypto.randomUUID()}`,
@@ -346,7 +266,7 @@ function buildGroundedLocalBoard(params: GenerateBoardParams): ConceptBoard {
     title,
     oneLiner,
     standard,
-    standardTierLabel: `${formatStandard(standard)} · ${tier.name}`,
+    standardTierLabel: formatStandard(standard),
     subjectSlug: primary.subjectSlug,
     subjectName: subjectMeta.name,
     layout,
@@ -360,106 +280,34 @@ function buildGroundedLocalBoard(params: GenerateBoardParams): ConceptBoard {
     bottomLine,
     citations: retrieval.citations.slice(0, 4),
     grounded: true,
-    engineLabel: 'Local Textbook RAG Board',
-    followUps: followUps.slice(0, 3),
+    engineLabel: 'Textbook',
+    followUps: followUps.slice(0, 2),
     createdAt: new Date().toISOString(),
   };
 }
 
 function buildNotInTextbookBoard(params: GenerateBoardParams): ConceptBoard {
   const { topic, standard, chapters } = params;
-  const tier = getTierForStandard(standard);
-  const cleanTopic = clip(topic.trim(), 42);
-  const suggestions = chapters.filter((c) => c.standard === standard).slice(0, 3);
-  const title = `“${cleanTopic}” — Rough Outline`;
-  const oneLiner = `Not found in your loaded textbooks yet — here’s a starter template to map it or upload a chapter.`;
-
-  const nodes: ConceptNodeInput[] = [
-    {
-      id: 'core',
-      label: cleanTopic,
-      sublabel: 'Your topic',
-      detail: `Bookspark could not find a matching passage for “${topic}” in your current library.`,
-      role: 'core',
-    },
-    {
-      id: 'n1',
-      label: '1. What is it?',
-      sublabel: 'Core definition in your own words',
-      detail: 'Try switching on “Search all classes” or adding a chapter/URL on this topic in Textbooks.',
-      role: 'input',
-    },
-    {
-      id: 'n2',
-      label: '2. How does it work?',
-      sublabel: 'Main cause, parts, or steps',
-      detail: 'Use the Draw tool on this board to sketch your own rough notes, or ask with a cloud AI key connected.',
-      role: 'primary',
-    },
-    {
-      id: 'n3',
-      label: '3. Real-life example',
-      sublabel: 'Where do you see it daily?',
-      detail: 'Connecting a new term to something everyday is the fastest way to remember it.',
-      role: 'outcome',
-    },
-  ];
-
-  const edges: ConceptEdgeInput[] = [
-    { from: 'core', to: 'n1', dashed: true },
-    { from: 'core', to: 'n2', dashed: true },
-    { from: 'core', to: 'n3', dashed: true },
-  ];
-
-  const roughAnalogy =
-    'Upload a PDF, paste notes, or import a URL for this topic in Textbooks — then hit Sketch Board again for a cited rough diagram!';
-  const bottomLine =
-    'Tip: You can also pick any suggested Class chapter below, or toggle “All Classes” to check other standards.';
+  const suggestions = chapters.filter((c) => c.standard === standard).slice(0, 4);
 
   return {
     id: `brd_${crypto.randomUUID()}`,
     topic: topic.trim(),
-    title,
-    oneLiner,
+    title: clip(topic.trim(), 46),
+    oneLiner: `Not found in your loaded textbooks yet.`,
     standard,
-    standardTierLabel: `${formatStandard(standard)} · ${tier.name}`,
+    standardTierLabel: formatStandard(standard),
     subjectSlug: params.subjectSlug,
     subjectName: params.subjectSlug === 'all' ? 'General' : getSubjectMeta(params.subjectSlug).name,
     layout: 'big-picture',
     width: BOARD_WIDTH,
     height: BOARD_HEIGHT,
-    steps: [
-      {
-        step: 1,
-        title: '1. Topic Not Yet in Library',
-        shortTitle: 'Starter',
-        narration: `I couldn’t find “${topic}” inside your loaded ${formatStandard(standard)} chapters, so I won’t invent textbook facts. Here’s a blank rough-idea map you can sketch on right away!`,
-        takeaway: oneLiner,
-      },
-      {
-        step: 2,
-        title: '2. Add or Switch Scope',
-        shortTitle: 'Next Step',
-        narration:
-          'Turn on “All Classes” above, click one of your class’s chapters below, or upload a PDF/URL in the Textbooks tab — or connect Gemini/OpenAI in Profile → AI Models.',
-        takeaway: bottomLine,
-      },
-    ],
-    elements: compileBoardLayout({
-      title,
-      oneLiner,
-      badgeText: `${formatStandard(standard)} · Starter`,
-      layout: 'big-picture',
-      nodes,
-      edges,
-      roughAnalogy,
-      bottomLine,
-    }).map((el) => ({ ...el, step: el.step <= 1 ? 1 : 2 })),
-    roughAnalogy,
-    bottomLine,
+    steps: [],
+    elements: [],
+    bottomLine: '',
     citations: [],
     grounded: false,
-    engineLabel: 'Starter Canvas (No textbook match)',
+    engineLabel: 'Not found',
     followUps: suggestions.map((s) => s.title),
     createdAt: new Date().toISOString(),
   };
@@ -524,27 +372,26 @@ async function tryCloudBoardEnrichment(
     )
     .join('\n\n');
 
-  const systemPrompt = `You are a warm, crystal-clear school teacher sketching the rough idea of a concept on a classroom whiteboard for a Class ${standard} student.
+  const systemPrompt = `You are a school teacher creating a concise concept board for a Class ${standard} student using ONLY the provided textbook excerpts.
 Return ONLY valid JSON matching:
 {
-  "title": "short catchy title (<= 44 chars)",
-  "oneLiner": "plain-English 1-sentence rough idea (<= 105 chars)",
+  "title": "short title (<= 44 chars)",
+  "oneLiner": "plain 1-sentence summary (<= 105 chars)",
   "layout": "big-picture" | "flow" | "cycle" | "breakdown",
-  "nodes": [4 to 6 items: {"id":"n1","label":"<= 26 chars","sublabel":"<= 46 chars","detail":"1-2 simple sentences","role":"core"|"input"|"primary"|"outcome"|"secondary"}],
+  "nodes": [3 to 6 items: {"id":"n1","label":"<= 26 chars","sublabel":"<= 46 chars","detail":"1-2 sentences from the text","role":"core"|"input"|"primary"|"outcome"|"secondary"}],
   "edges": [{"from":"n1","to":"n2","label":"optional 1-2 word verb"}],
-  "roughAnalogy": "everyday 'think of it like...' intuition (<= 150 chars)",
-  "formula": "optional short formula/rule or null",
+  "roughAnalogy": "only if present in the excerpt, else null",
+  "formula": "only if present in the excerpt, else null",
   "commonMistake": {"myth":"short misconception","truth":"short correction"} or null,
-  "bottomLine": "one punchy line to remember (<= 150 chars)",
-  "steps": [4 progressive teacher beats matching: 1 Big Picture, 2 Key Pieces, 3 How It Works, 4 Easy Way to Remember; each has {"title":"...","shortTitle":"<=14 chars","narration":"2 friendly spoken sentences","takeaway":"1 short line"}],
-  "followUps": ["3 related concept titles"]
+  "bottomLine": "one concise takeaway (<= 150 chars)",
+  "steps": [3 or 4 progressive beats: {"title":"...","shortTitle":"<=14 chars","narration":"1-2 factual sentences","takeaway":"1 short line"}]
 }
-Keep labels super punchy and scannable (this is a rough whiteboard sketch, not an essay).`;
+STRICT GROUNDING: Never invent facts, formulas, analogies, or sequential steps not explicitly in the textbook excerpts. Use "big-picture" unless the excerpt clearly describes a sequence or cycle.`;
 
-  const userPrompt = `Concept to sketch: "${topic}"
+  const userPrompt = `Concept: "${topic}"
 Student level: ${formatStandard(standard)}
-Preferred layout: ${layoutHint && layoutHint !== 'auto' ? layoutHint : 'choose the best fit'}
-${passages ? `Textbook excerpts to stay faithful to:\n${passages}` : 'No textbook excerpt matched — provide a simple, accurate rough conceptual sketch appropriate for this class.'}`;
+Textbook excerpts (use ONLY these facts):
+${passages}`;
 
   const candidates: Array<{ label: string; run: () => Promise<string | null> }> = [];
   if (hasGemini) {
@@ -559,7 +406,7 @@ ${passages ? `Textbook excerpts to stay faithful to:\n${passages}` : 'No textboo
             body: JSON.stringify({
               system_instruction: { parts: [{ text: systemPrompt }] },
               contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-              generationConfig: { responseMimeType: 'application/json', temperature: 0.45 },
+              generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
             }),
             signal: AbortSignal.timeout(12_000),
           }
@@ -584,7 +431,7 @@ ${passages ? `Textbook excerpts to stay faithful to:\n${passages}` : 'No textboo
           },
           body: JSON.stringify({
             model: 'gpt-4o-mini',
-            temperature: 0.45,
+            temperature: 0.2,
             response_format: { type: 'json_object' },
             messages: [
               { role: 'system', content: systemPrompt },
@@ -638,7 +485,7 @@ ${passages ? `Textbook excerpts to stay faithful to:\n${passages}` : 'No textboo
           },
           body: JSON.stringify({
             model: keys.openrouterModel || 'google/gemini-2.0-flash-001',
-            temperature: 0.45,
+            temperature: 0.2,
             messages: [
               { role: 'system', content: systemPrompt },
               { role: 'user', content: userPrompt },
@@ -689,22 +536,15 @@ ${passages ? `Textbook excerpts to stay faithful to:\n${passages}` : 'No textboo
 
       const title = clip(parsed.title || fallback.title, 46);
       const oneLiner = clip(parsed.oneLiner || fallback.oneLiner, 108);
-      const roughAnalogy = parsed.roughAnalogy
-        ? clip(parsed.roughAnalogy, 160)
-        : fallback.roughAnalogy;
+      const { roughAnalogy, commonMistake } = fallback;
       const formula = parsed.formula ? clip(parsed.formula, 72) : fallback.formula;
-      const commonMistake =
-        parsed.commonMistake?.myth && parsed.commonMistake?.truth
-          ? {
-              myth: clip(parsed.commonMistake.myth, 78),
-              truth: clip(parsed.commonMistake.truth, 110),
-            }
-          : fallback.commonMistake;
       const bottomLine = clip(parsed.bottomLine || fallback.bottomLine, formula ? 120 : 190);
 
+      const hasRightRail = Boolean(roughAnalogy || commonMistake);
+      const targetStepCount = hasRightRail ? 4 : 3;
       const steps: BoardStep[] =
-        Array.isArray(parsed.steps) && parsed.steps.length >= 3
-          ? parsed.steps.slice(0, 4).map((st, i) => ({
+        Array.isArray(parsed.steps) && parsed.steps.length >= targetStepCount
+          ? parsed.steps.slice(0, targetStepCount).map((st, i) => ({
               step: i + 1,
               title: cleanText(st.title || `${i + 1}. Step ${i + 1}`),
               shortTitle: clip(st.shortTitle || `Step ${i + 1}`, 14),
@@ -753,8 +593,10 @@ ${passages ? `Textbook excerpts to stay faithful to:\n${passages}` : 'No textboo
 export async function generateConceptBoard(params: GenerateBoardParams): Promise<ConceptBoard> {
   const hasGoodMatch =
     params.retrieval.ranked.length > 0 && params.retrieval.confidence !== 'low';
-  const local = hasGoodMatch
-    ? buildGroundedLocalBoard(params)
-    : buildNotInTextbookBoard(params);
+  if (!hasGoodMatch) {
+    // Strict grounding: never call a cloud LLM to fabricate a board when no textbook matches
+    return buildNotInTextbookBoard(params);
+  }
+  const local = buildGroundedLocalBoard(params);
   return tryCloudBoardEnrichment(params, local);
 }

@@ -15,63 +15,63 @@ export interface TierProfile {
 export const TIER_PROFILES: Record<StandardTier, TierProfile> = {
   tier1_3: {
     tier: 'tier1_3',
-    name: 'Early Explorers',
+    name: 'Classes 1–3',
     stage: 'Primary',
     range: 'Classes 1–3',
     tone: 'Warm, playful, curious, and super gentle',
     sentenceStyle: 'Very short, simple sentences using everyday words from home, kitchen, and playground.',
-    encouragement: 'Great question, young explorer!',
-    examFraming: 'Remember this fun little fact to tell a friend or your teacher!',
+    encouragement: '',
+    examFraming: '',
     systemGuidance:
-      'Speak like a kind primary-school teacher for a 6–9 year old. Use tiny sentences (8–14 words), friendly comparisons (snacks, toys, pets, sunshine), zero intimidating jargon without immediate plain-word meaning, and keep answers breezy and joyful.',
+      'Teach a 6–9 year old primary student using short, simple sentences (8–14 words) and plain explanations of new textbook terms. Stick strictly to the provided textbook excerpts.',
   },
   tier4_5: {
     tier: 'tier4_5',
-    name: 'Curious Builders',
+    name: 'Upper Primary',
     stage: 'Upper Primary',
     range: 'Classes 4–5',
-    tone: 'Encouraging, imaginative, and clear',
-    sentenceStyle: 'Clear short paragraphs with bolded new vocabulary and "Imagine this!" comparisons.',
-    encouragement: 'Awesome curiosity — let’s unpack this together!',
-    examFraming: 'Quick recall tip: try drawing a tiny sketch and explaining the idea out loud in 2 sentences.',
+    tone: 'Clear and direct',
+    sentenceStyle: 'Clear short paragraphs with bolded key vocabulary.',
+    encouragement: '',
+    examFraming: '',
     systemGuidance:
-      'Teach a 9–11 year old upper-primary student. Use vivid analogies, clearly explain every scientific/math word in parentheses when introduced, connect ideas to things they observe around them, and keep steps easy to follow.',
+      'Teach a 9–11 year old upper-primary student using clear, short paragraphs and define each textbook term plainly. Stick strictly to the provided textbook excerpts.',
   },
   tier6_8: {
     tier: 'tier6_8',
-    name: 'Concept Connectors',
+    name: 'Middle School',
     stage: 'Middle School',
     range: 'Classes 6–8',
-    tone: 'Engaging, logical, and inquisitive',
-    sentenceStyle: 'Well-structured paragraphs emphasizing why it happens, cause-and-effect, and clean examples.',
-    encouragement: 'Sharp question — here is how the textbook pieces fit together.',
-    examFraming: 'School-test tip: pair the exact textbook definition with one concrete real-life example or labeled diagram.',
+    tone: 'Clear and logical',
+    sentenceStyle: 'Structured paragraphs with accurate textbook terms and formulas.',
+    encouragement: '',
+    examFraming: '',
     systemGuidance:
-      'Teach a 11–14 year old middle-school student. Build intuition first, then formalize with accurate textbook terms, cause-and-effect links, simple formulas with SI units, and call out common misconceptions.',
+      'Teach an 11–14 year old middle-school student with accurate textbook terminology, cause-and-effect links, and formulas with SI units. Stick strictly to the provided textbook excerpts.',
   },
   tier9_10: {
     tier: 'tier9_10',
-    name: 'Board Scholars',
+    name: 'High School',
     stage: 'High School',
     range: 'Classes 9–10',
-    tone: 'Crisp, motivating, structured, and precise',
-    sentenceStyle: 'Textbook-accurate terminology, equations, worked derivations, and concise exam-ready points.',
-    encouragement: 'Let’s master both the intuition and the board-ready formulation.',
-    examFraming: 'Board-exam tip: highlight key terms, write formulas with SI units before substituting values, and box the final answer.',
+    tone: 'Structured and precise',
+    sentenceStyle: 'Textbook-accurate terminology, equations, and concise points.',
+    encouragement: '',
+    examFraming: '',
     systemGuidance:
-      'Teach a 14–16 year old high-school student preparing for board exams. Combine intuitive hooks with rigorous textbook definitions, balanced equations/formulas, step-by-step numerical logic, and mark-scoring clarity.',
+      'Teach a 14–16 year old high-school student with rigorous textbook definitions, formulas, and step-by-step logic. Stick strictly to the provided textbook excerpts.',
   },
   tier11_12: {
     tier: 'tier11_12',
-    name: 'Senior Analysts',
+    name: 'Senior Secondary',
     stage: 'Senior Secondary',
     range: 'Classes 11–12',
-    tone: 'Rigorous, articulate, analytical, and lucid',
-    sentenceStyle: 'First-principles reasoning, formal mathematical/biochemical rigor, limiting cases, and cross-topic links.',
-    encouragement: 'Let’s approach this from first principles and anchor it to the text.',
-    examFraming: 'Assessment note: state assumptions explicitly, track units/sign conventions, and inspect boundary or limiting cases.',
+    tone: 'Rigorous and concise',
+    sentenceStyle: 'Precise definitions, formalism, and step-by-step derivations.',
+    encouragement: '',
+    examFraming: '',
     systemGuidance:
-      'Teach a 16–18 year old senior-secondary student. Prioritize first-principles derivation, precise formalism, boundary conditions, conceptual nuance, and crisp synthesis tied directly to textbook citations.',
+      'Teach a 16–18 year old senior-secondary student using precise definitions, formalism, and derivations grounded strictly in the provided textbook excerpts.',
   },
 };
 
@@ -105,58 +105,53 @@ export interface AnswerModeMeta {
   bestFor: string;
 }
 
+export type ActiveAnswerMode = 'explain' | 'steps' | 'diagram' | 'flashcards' | 'quiz';
+
 export const ANSWER_MODES: AnswerModeMeta[] = [
   {
     id: 'explain',
-    label: 'Explain Clearly',
+    label: 'Explain',
     shortLabel: 'Explain',
-    description: 'Intuitive overview + cited textbook breakdown + takeaways',
+    description: 'Cited textbook breakdown and key takeaways',
     bestFor: 'First-time understanding',
-  },
-  {
-    id: 'story',
-    label: 'Story Mode',
-    shortLabel: 'Story',
-    description: 'Turns the concept into a memorable mini-story with characters',
-    bestFor: 'Processes, history & biology',
   },
   {
     id: 'steps',
     label: 'Step-by-Step',
     shortLabel: 'Steps',
-    description: 'Interactive progressive walkthrough with revealable steps',
-    bestFor: 'Math, derivations & numericals',
+    description: 'Progressive walkthrough from the textbook',
+    bestFor: 'Math and worked examples',
   },
   {
     id: 'diagram',
-    label: 'Visual Diagram',
+    label: 'Diagram',
     shortLabel: 'Diagram',
-    description: 'Interactive concept map, flowchart, or cycle diagram',
-    bestFor: 'Visual learners & quick revision',
+    description: 'Concept map or textbook diagram',
+    bestFor: 'Visual review',
   },
   {
     id: 'flashcards',
     label: 'Flashcards',
     shortLabel: 'Cards',
-    description: 'Flippable study cards with hints and confidence tracking',
-    bestFor: 'Active recall & definitions',
+    description: 'Study cards built from key terms and formulas',
+    bestFor: 'Active recall',
   },
   {
     id: 'quiz',
-    label: 'Quick Quiz',
+    label: 'Quiz',
     shortLabel: 'Quiz',
-    description: 'Adaptive multiple-choice questions with instant explanations',
-    bestFor: 'Testing yourself before exams',
-  },
-  {
-    id: 'analogy',
-    label: 'Real-Life & Analogy',
-    shortLabel: 'Analogy',
-    description: 'Everyday comparisons, 2-min activity, and myth-buster',
-    bestFor: 'Making abstract ideas click',
+    description: 'Multiple-choice questions from the textbook',
+    bestFor: 'Self-testing',
   },
 ];
 
+export function normalizeAnswerMode(mode?: string | null): ActiveAnswerMode {
+  if (mode === 'steps' || mode === 'diagram' || mode === 'flashcards' || mode === 'quiz') {
+    return mode;
+  }
+  return 'explain';
+}
+
 export function getAnswerModeMeta(mode: AnswerMode): AnswerModeMeta {
-  return ANSWER_MODES.find((m) => m.id === mode) ?? ANSWER_MODES[0];
+  return ANSWER_MODES.find((m) => m.id === normalizeAnswerMode(mode)) ?? ANSWER_MODES[0];
 }

@@ -18,18 +18,14 @@ interface CuratedVideoSeed {
   minStandard: number;
   maxStandard: number;
   keywords: string[];
-  reason: string;
 }
 
 /**
  * Verified classroom-safe YouTube educational videos mapped to Bookspark's
- * Class 1-12 curriculum. Every videoId below was verified against live YouTube
- * search results. When deployed on Vercel or run locally (where outbound
- * youtube.com is reachable), live YouTube search also discovers fresh videos
- * for any arbitrary topic or uploaded textbook.
+ * Class 1-12 curriculum. Only direct search-verified video IDs are included.
  */
 const CURATED_VIDEOS: CuratedVideoSeed[] = [
-  // Living things & plants (Class 1-4)
+  // Living things & plants (Class 1-3)
   {
     videoId: 'p51FiPO2_kQ',
     title: 'Living and Nonliving Things',
@@ -38,8 +34,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c1-sci-1'],
     minStandard: 1,
     maxStandard: 3,
-    keywords: ['living', 'nonliving', 'grow', 'breathe', 'move', 'animals', 'plants', 'around us'],
-    reason: 'Simple animated intro to living vs. non-living things',
+    keywords: ['living', 'nonliving', 'non living'],
   },
   {
     videoId: 'p3St51F4kE8',
@@ -49,8 +44,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c2-sci-1', 'c3-sci-1'],
     minStandard: 1,
     maxStandard: 4,
-    keywords: ['plant', 'parts', 'roots', 'stem', 'leaf', 'leaves', 'flower', 'seed', 'germination'],
-    reason: 'Visual tour of roots, stems, leaves, and flowers',
+    keywords: ['parts of a plant', 'roots', 'stem', 'flower', 'seed', 'germination'],
   },
   // Photosynthesis & respiration (Class 4, 7, 10, 11)
   {
@@ -61,8 +55,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c4-sci-1', 'c7-sci-1'],
     minStandard: 3,
     maxStandard: 7,
-    keywords: ['photosynthesis', 'plants', 'make food', 'sunlight', 'chlorophyll', 'leaves', 'nutrition', 'stomata'],
-    reason: 'Friendly animated overview of how plants make food',
+    keywords: ['photosynthesis', 'chlorophyll', 'stomata', 'nutrition in plants'],
   },
   {
     videoId: 'CMiPYHNNg28',
@@ -72,19 +65,17 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c7-sci-1', 'c10-sci-1', 'c11-bio-1'],
     minStandard: 7,
     maxStandard: 12,
-    keywords: ['photosynthesis', 'chloroplast', 'chlorophyll', 'glucose', 'calvin cycle', 'light reaction', 'atp', 'higher plants', 'autotrophic', 'nutrition'],
-    reason: 'Clear diagrammed walkthrough of light reactions & Calvin cycle',
+    keywords: ['photosynthesis', 'chloroplast', 'chlorophyll', 'calvin cycle', 'light reaction', 'thylakoid', 'autotrophic'],
   },
   {
     videoId: '4Eo7JtRA7lg',
     title: 'Cellular Respiration and the Mighty Mitochondria',
     channel: 'Amoeba Sisters',
     subjects: ['science', 'biology'],
-    chapterIds: ['c10-sci-1', 'c8-sci-1'],
+    chapterIds: ['c10-sci-1'],
     minStandard: 8,
     maxStandard: 12,
-    keywords: ['respiration', 'cellular respiration', 'atp', 'mitochondria', 'aerobic', 'life processes', 'energy', 'glucose'],
-    reason: 'Connects photosynthesis to how cells release energy (ATP)',
+    keywords: ['cellular respiration', 'respiration', 'mitochondria', 'aerobic', 'atp', 'life processes'],
   },
   {
     videoId: 'MSx4rgLV_Ro',
@@ -95,8 +86,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c10-sci-1', 'c11-bio-1'],
     minStandard: 9,
     maxStandard: 12,
-    keywords: ['photosynthesis', 'quiz', 'review', 'equation', 'calvin cycle', 'reactants', 'products'],
-    reason: 'Quick 9-question visual review of photosynthesis',
+    keywords: ['photosynthesis', 'calvin cycle'],
   },
   // Water cycle (Class 4)
   {
@@ -107,19 +97,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c4-sci-2'],
     minStandard: 3,
     maxStandard: 6,
-    keywords: ['water cycle', 'evaporation', 'condensation', 'precipitation', 'rain', 'clouds', 'states of matter', 'vapor'],
-    reason: 'Engaging breakdown of evaporation, condensation & rain',
-  },
-  {
-    videoId: 'kOtSKlY5Guk',
-    title: 'The Water Cycle',
-    channel: 'Peekaboo Kidz (Dr. Binocs)',
-    subjects: ['science'],
-    chapterIds: ['c4-sci-2'],
-    minStandard: 2,
-    maxStandard: 5,
-    keywords: ['water cycle', 'rain', 'water vapour', 'evaporation', 'condensation', 'clouds'],
-    reason: 'Short kid-friendly recap of the water cycle',
+    keywords: ['water cycle', 'evaporation', 'condensation', 'precipitation'],
   },
   // Solar system (Class 5)
   {
@@ -130,8 +108,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c5-sci-1'],
     minStandard: 3,
     maxStandard: 7,
-    keywords: ['solar system', 'sun', 'planets', 'earth', 'mars', 'jupiter', 'saturn', 'moon', 'orbit', 'space', 'milky way', 'mercury', 'venus'],
-    reason: 'Guided tour of the Sun and all eight planets',
+    keywords: ['solar system', 'planets', 'mercury', 'venus', 'mars', 'jupiter', 'saturn', 'neptune', 'milky way'],
   },
   // Digestion (Class 5)
   {
@@ -142,8 +119,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c5-sci-2'],
     minStandard: 4,
     maxStandard: 8,
-    keywords: ['digestion', 'digestive system', 'food', 'stomach', 'intestine', 'nutrients', 'esophagus', 'saliva', 'human digestion', 'energy'],
-    reason: 'Traces how food becomes usable nutrients in the body',
+    keywords: ['digestion', 'digestive', 'digestive system', 'human digestion', 'stomach', 'intestine', 'esophagus', 'saliva'],
   },
   // Fractions, Perimeter, Area (Class 4-5)
   {
@@ -154,8 +130,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c4-math-1'],
     minStandard: 3,
     maxStandard: 6,
-    keywords: ['fraction', 'fractions', 'numerator', 'denominator', 'parts', 'whole', 'half', 'quarter', 'equal parts'],
-    reason: 'Crisp visual intuition for numerators and denominators',
+    keywords: ['fraction', 'fractions', 'numerator', 'denominator'],
   },
   {
     videoId: 'do_IbHId2Os',
@@ -165,8 +140,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c4-math-1', 'c6-math-1'],
     minStandard: 4,
     maxStandard: 7,
-    keywords: ['fraction', 'decimal', 'convert', 'fractions', 'decimals', 'ratio'],
-    reason: 'Links fractions directly to decimals step by step',
+    keywords: ['fraction to decimal', 'fractions', 'decimals', 'decimal'],
   },
   {
     videoId: 'slzAm1tTV5A',
@@ -174,11 +148,10 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     channel: 'Iken Edu',
     duration: '14:17',
     subjects: ['mathematics'],
-    chapterIds: ['c5-math-1', 'c8-math-2'],
+    chapterIds: ['c5-math-1'],
     minStandard: 4,
     maxStandard: 7,
-    keywords: ['perimeter', 'area', 'angles', 'square', 'rectangle', 'boundary', 'shape', 'shapes', 'geometry'],
-    reason: 'Covers perimeter and area of squares & rectangles with visuals',
+    keywords: ['perimeter', 'area and perimeter', 'mensuration', 'rectangle area'],
   },
   {
     videoId: 'UuyW51OVPJ0',
@@ -189,8 +162,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c5-math-1'],
     minStandard: 4,
     maxStandard: 6,
-    keywords: ['perimeter', 'rectangle', 'sides', 'formula', 'length', 'width'],
-    reason: 'Fast 2-minute example finding rectangle perimeter',
+    keywords: ['perimeter', 'perimeter of rectangle'],
   },
   // Globes, Latitudes & Climate (Class 5)
   {
@@ -201,19 +173,17 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c5-soc-1'],
     minStandard: 5,
     maxStandard: 7,
-    keywords: ['globe', 'latitude', 'latitudes', 'longitude', 'longitudes', 'equator', 'meridian', 'poles', 'map', 'directions'],
-    reason: 'Explains how globes use latitudes & longitudes to locate places',
+    keywords: ['globe', 'globes', 'latitude', 'latitudes', 'longitude', 'longitudes', 'equator', 'meridian'],
   },
   {
     videoId: 'Mozzln4Kg_s',
     title: 'Climate Zones of the Earth & 4 Seasons',
     channel: 'Peekaboo Kidz (Dr. Binocs)',
     subjects: ['social-studies', 'science'],
-    chapterIds: ['c5-soc-1', 'c4-soc-1'],
+    chapterIds: ['c5-soc-1'],
     minStandard: 4,
     maxStandard: 7,
-    keywords: ['climate', 'climate zones', 'seasons', 'tropical', 'temperate', 'polar', 'equator', 'weather', 'earth'],
-    reason: 'Shows why climate changes across latitudes and zones',
+    keywords: ['climate zones', 'seasons', 'tropical', 'temperate', 'polar', 'latitudes'],
   },
   // Light, Shadows, Electricity, Sound (Class 6, 8, 10)
   {
@@ -224,8 +194,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c6-sci-1', 'c10-sci-3'],
     minStandard: 5,
     maxStandard: 8,
-    keywords: ['light', 'reflection', 'refraction', 'ray', 'mirror', 'beam', 'luminous', 'transparent'],
-    reason: 'Clear foundation on what light is and how it travels',
+    keywords: ['reflection', 'refraction', 'light and shadows', 'light reflection', 'mirror'],
   },
   {
     videoId: 'lOIGOT88Aqc',
@@ -235,19 +204,17 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c6-sci-1'],
     minStandard: 4,
     maxStandard: 7,
-    keywords: ['shadow', 'shadows', 'opaque', 'translucent', 'light', 'dark', 'reflection'],
-    reason: 'Explains how opaque objects block light to cast shadows',
+    keywords: ['shadow', 'shadows', 'opaque', 'translucent'],
   },
   {
     videoId: 'HOFp8bHTN30',
     title: 'The Power of Circuits!',
     channel: 'SciShow Kids',
     subjects: ['science', 'physics'],
-    chapterIds: ['c6-sci-2', 'c10-sci-2'],
+    chapterIds: ['c6-sci-2'],
     minStandard: 4,
     maxStandard: 8,
-    keywords: ['electricity', 'circuit', 'circuits', 'battery', 'bulb', 'switch', 'current', 'wire', 'conductor'],
-    reason: 'Hands-on visual explanation of closed electric circuits',
+    keywords: ['electric circuit', 'circuits', 'circuit', 'electricity and circuits', 'conductor', 'insulator'],
   },
   {
     videoId: 'gdGyvGPZ1G0',
@@ -257,8 +224,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c8-sci-3'],
     minStandard: 5,
     maxStandard: 9,
-    keywords: ['sound', 'vibration', 'vibrations', 'waves', 'pitch', 'amplitude', 'frequency', 'echo', 'loudness'],
-    reason: 'Visualizes how vibrations travel as sound waves',
+    keywords: ['sound', 'sound waves', 'vibration', 'vibrations', 'pitch', 'amplitude', 'frequency', 'echo'],
   },
   // Cells (Class 8)
   {
@@ -269,8 +235,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c8-sci-1'],
     minStandard: 7,
     maxStandard: 11,
-    keywords: ['cell', 'cells', 'plant cell', 'animal cell', 'nucleus', 'cytoplasm', 'mitochondria', 'organelles', 'membrane', 'cell wall', 'vacuole', 'chloroplast'],
-    reason: 'Memorable tour of every organelle in plant & animal cells',
+    keywords: ['cell', 'cells', 'plant cell', 'animal cell', 'nucleus', 'cytoplasm', 'organelles', 'cell wall', 'vacuole'],
   },
   {
     videoId: '1aJBToJrlvA',
@@ -280,8 +245,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c8-sci-1'],
     minStandard: 8,
     maxStandard: 12,
-    keywords: ['cell', 'animal cell', 'eukaryotic', 'organelles', 'nucleus', 'ribosome', 'mitochondria', 'membrane'],
-    reason: 'Compares an animal cell to a bustling city',
+    keywords: ['animal cell', 'plant cell', 'cell', 'cells', 'eukaryotic', 'organelles', 'ribosome'],
   },
   // Ecosystems (Class 7)
   {
@@ -292,8 +256,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c7-soc-1'],
     minStandard: 5,
     maxStandard: 8,
-    keywords: ['ecosystem', 'ecosystems', 'food chain', 'environment', 'producers', 'consumers', 'decomposers', 'habitat', 'energy'],
-    reason: 'Shows how energy flows across organisms in an ecosystem',
+    keywords: ['ecosystem', 'ecosystems', 'food chain', 'food chains', 'decomposers', 'habitat'],
   },
   {
     videoId: 'HoWSO881-Bg',
@@ -303,8 +266,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c7-soc-1'],
     minStandard: 5,
     maxStandard: 8,
-    keywords: ['ecosystem', 'environment', 'conservation', 'nature', 'biotic', 'abiotic', 'forest', 'pollution'],
-    reason: 'Covers types of ecosystems and protecting the environment',
+    keywords: ['ecosystem', 'ecosystems', 'environment', 'biotic', 'abiotic'],
   },
   // Pythagoras (Class 8)
   {
@@ -312,11 +274,10 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     title: 'Introduction to the Pythagorean Theorem',
     channel: 'Khan Academy',
     subjects: ['mathematics'],
-    chapterIds: ['c8-math-2', 'c7-math-1'],
+    chapterIds: ['c8-math-2'],
     minStandard: 7,
     maxStandard: 10,
-    keywords: ['pythagoras', 'pythagorean', 'theorem', 'hypotenuse', 'right triangle', 'triangle', 'triangles', 'mensuration', 'a2 b2 c2'],
-    reason: 'Step-by-step introduction to a² + b² = c² in right triangles',
+    keywords: ['pythagoras', 'pythagorean', 'hypotenuse', 'right triangle'],
   },
   {
     videoId: '1ul8g55dYA4',
@@ -326,8 +287,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c8-math-2'],
     minStandard: 8,
     maxStandard: 11,
-    keywords: ['pythagoras', 'pythagorean', 'proof', 'bhaskara', 'geometry', 'triangle'],
-    reason: 'Visual proof by 12th-century Indian mathematician Bhaskara',
+    keywords: ['pythagoras', 'pythagorean', 'bhaskara'],
   },
   // History (Class 6, 9)
   {
@@ -339,8 +299,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c6-soc-1'],
     minStandard: 6,
     maxStandard: 10,
-    keywords: ['indus valley', 'harappa', 'harappan', 'mohenjo-daro', 'civilization', 'ancient india', 'great bath', 'seals'],
-    reason: 'Lively overview of Harappa, Mohenjo-daro & town planning',
+    keywords: ['indus valley', 'harappa', 'harappan', 'mohenjo daro', 'great bath'],
   },
   {
     videoId: 'S83f3hT1BiQ',
@@ -350,8 +309,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c6-soc-1'],
     minStandard: 5,
     maxStandard: 7,
-    keywords: ['indus valley', 'harappa', 'mohenjo-daro', 'civilization', 'great bath', 'bricks'],
-    reason: 'Illustrated walkthrough tailored for middle-school readers',
+    keywords: ['indus valley', 'harappa', 'mohenjo daro'],
   },
   {
     videoId: '5fJl_ZX91l0',
@@ -361,20 +319,18 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c9-soc-1'],
     minStandard: 8,
     maxStandard: 12,
-    keywords: ['french revolution', 'france', '1789', 'bastille', 'louis', 'estates', 'robespierre', 'national assembly', 'revolution'],
-    reason: 'Explains 1789, the Estates-General, and the Rights of Man',
+    keywords: ['french revolution', 'bastille', '1789', 'robespierre', 'three estates'],
   },
-  // Physics: Newton's Laws, Ohm's Law, Kirchhoff, Work/Energy (Class 9-12)
+  // Physics (Class 9-12)
   {
     videoId: 'kWMd_OIu7H4',
     title: "Newton's Laws of Motion: Crash Course",
     channel: 'Physics Crash Course',
     subjects: ['science', 'physics'],
-    chapterIds: ['c9-sci-1', 'c8-sci-2'],
+    chapterIds: ['c9-sci-1'],
     minStandard: 8,
     maxStandard: 11,
-    keywords: ['newton', 'laws of motion', 'force', 'inertia', 'momentum', 'acceleration', 'f=ma', 'action reaction', 'friction'],
-    reason: 'Concise rundown of inertia and all three laws of motion',
+    keywords: ['newton', 'newtons laws', 'laws of motion', 'inertia', 'momentum'],
   },
   {
     videoId: 'ZM8ECpBuQYE',
@@ -384,8 +340,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c9-sci-1'],
     minStandard: 9,
     maxStandard: 12,
-    keywords: ['motion', 'velocity', 'displacement', 'acceleration', 'speed', 'kinematics', 'graphs'],
-    reason: 'Builds intuition for displacement, velocity & acceleration',
+    keywords: ['laws of motion', 'velocity', 'displacement', 'acceleration', 'kinematics'],
   },
   {
     videoId: '_rSHqvjDksg',
@@ -395,8 +350,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c10-sci-2', 'c12-phy-1'],
     minStandard: 9,
     maxStandard: 12,
-    keywords: ['ohm', 'ohms law', 'voltage', 'current', 'resistance', 'v=ir', 'electricity', 'series', 'parallel', 'resistor', 'circuit'],
-    reason: 'Applies V = IR across series and parallel circuits clearly',
+    keywords: ['ohm', 'ohms law', 'voltage', 'resistance', 'resistor', 'resistors', 'electricity', 'parallel circuits'],
   },
   {
     videoId: '1VaKLjvbWZ0',
@@ -406,8 +360,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c12-phy-1', 'c10-sci-2'],
     minStandard: 10,
     maxStandard: 12,
-    keywords: ['kirchhoff', 'kvl', 'kcl', 'ohm', 'current electricity', 'circuit analysis', 'resistors', 'loop', 'junction'],
-    reason: 'Shows how Ohm’s and Kirchhoff’s laws solve real circuits',
+    keywords: ['kirchhoff', 'kvl', 'kcl', 'ohms law', 'current electricity'],
   },
   {
     videoId: 'w4QFJb9a8vo',
@@ -418,32 +371,18 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c11-phy-1'],
     minStandard: 9,
     maxStandard: 12,
-    keywords: ['work', 'energy', 'power', 'kinetic energy', 'potential energy', 'joule', 'conservation of energy', 'spring'],
-    reason: 'Links work, kinetic/potential energy & power intuitively',
+    keywords: ['work energy', 'work energy theorem', 'kinetic energy', 'potential energy', 'conservation of energy'],
   },
-  // Chemistry & Biology (Class 9-12)
+  // Chemistry (Class 11)
   {
     videoId: 'QXT4OVM4vXI',
     title: 'Atomic Hook-Ups — Types of Chemical Bonds',
     channel: 'CrashCourse',
     subjects: ['chemistry', 'science'],
-    chapterIds: ['c9-sci-2', 'c11-chem-1'],
+    chapterIds: [],
     minStandard: 9,
     maxStandard: 12,
-    keywords: ['atom', 'atoms', 'molecules', 'electrons', 'bonds', 'ionic', 'covalent', 'structure of the atom', 'chemistry'],
-    reason: 'Visualizes how atoms share or transfer electrons into molecules',
-  },
-  {
-    videoId: '1Dx7LDwINLU',
-    title: 'Biomolecules (Updated)',
-    channel: 'Amoeba Sisters',
-    duration: '07:45',
-    subjects: ['biology', 'chemistry'],
-    chapterIds: ['c12-bio-1'],
-    minStandard: 10,
-    maxStandard: 12,
-    keywords: ['dna', 'rna', 'nucleic acids', 'biomolecules', 'inheritance', 'proteins', 'carbohydrates', 'lipids', 'monomer'],
-    reason: 'Covers nucleic acids (DNA/RNA) alongside core biomolecules',
+    keywords: ['chemical bonds', 'chemical bonding', 'ionic bond', 'covalent bond'],
   },
   // Math (Class 10-12)
   {
@@ -451,11 +390,10 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     title: 'Solving Quadratic Equations — Basic Example',
     channel: 'Khan Academy',
     subjects: ['mathematics'],
-    chapterIds: ['c10-math-1', 'c9-math-1'],
+    chapterIds: ['c10-math-1'],
     minStandard: 9,
     maxStandard: 11,
-    keywords: ['quadratic', 'quadratic equation', 'equations', 'roots', 'factoring', 'discriminant', 'parabola', 'polynomials'],
-    reason: 'Walks cleanly through solving a quadratic equation',
+    keywords: ['quadratic', 'quadratic equation', 'quadratic equations', 'discriminant', 'parabola'],
   },
   {
     videoId: 'buN2mf5pTDE',
@@ -466,8 +404,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c10-math-2'],
     minStandard: 9,
     maxStandard: 11,
-    keywords: ['trigonometry', 'sin', 'cos', 'tan', 'sine', 'cosine', 'tangent', 'sohcahtoa', 'right triangle', 'ratios'],
-    reason: 'Quick beginner intuition for sine, cosine, and tangent',
+    keywords: ['trigonometry', 'sohcahtoa', 'sine', 'cosine', 'tangent', 'trigonometric'],
   },
   {
     videoId: 'WUvTyaaNkzM',
@@ -478,8 +415,7 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     chapterIds: ['c11-math-1', 'c12-math-1'],
     minStandard: 11,
     maxStandard: 12,
-    keywords: ['calculus', 'limits', 'derivatives', 'derivative', 'integrals', 'integral', 'fundamental theorem', 'slope', 'area under curve'],
-    reason: 'Iconic visual intro tying limits, derivatives & integrals together',
+    keywords: ['calculus', 'limits', 'derivative', 'derivatives', 'integral', 'integrals', 'antiderivative'],
   },
 ];
 
@@ -492,26 +428,31 @@ function toVideoItem(seed: CuratedVideoSeed): YouTubeVideoItem {
     embedUrl: `https://www.youtube-nocookie.com/embed/${seed.videoId}?rel=0&modestbranding=1&autoplay=1`,
     thumbnailUrl: `https://i.ytimg.com/vi/${seed.videoId}/hqdefault.jpg`,
     duration: seed.duration,
-    reason: seed.reason,
     minStandard: seed.minStandard,
     maxStandard: seed.maxStandard,
     verifiedCurated: true,
   };
 }
 
-function tokenize(text: string): string[] {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .split(/\s+/)
-    .filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
-}
-
 const STOP_WORDS = new Set([
   'the', 'and', 'for', 'with', 'from', 'how', 'what', 'why', 'our', 'your', 'its', 'are',
   'was', 'were', 'that', 'this', 'into', 'about', 'class', 'chapter', 'intro', 'introduction',
   'basic', 'basics', 'explain', 'explained', 'rough', 'idea', 'of', 'in', 'to', 'on', 'by', 'an',
+  'vs', 'versus', 'theorem', 'law', 'laws', 'quiz', 'flashcards', 'system',
 ]);
+
+function tokenize(text: string): string[] {
+  return Array.from(
+    new Set(
+      text
+        .toLowerCase()
+        .replace(/['’]/g, '')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 2 && !STOP_WORDS.has(w))
+    )
+  );
+}
 
 function matchCuratedVideos(params: {
   topic: string;
@@ -520,52 +461,77 @@ function matchCuratedVideos(params: {
   chapterId?: string;
   limit: number;
 }): YouTubeVideoItem[] {
-  const { topic, standard, subjectSlug, chapterId, limit } = params;
-  const queryLower = topic.toLowerCase();
+  const { topic, standard, chapterId, limit } = params;
+  const queryNorm = topic
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   const tokens = tokenize(topic);
 
-  const scored = CURATED_VIDEOS.map((seed) => {
-    let score = 0;
+  const scored: Array<{ seed: CuratedVideoSeed; score: number }> = [];
 
-    if (chapterId && seed.chapterIds.includes(chapterId)) {
-      score += 55;
-    }
+  for (const seed of CURATED_VIDEOS) {
+    const exactChapter = Boolean(chapterId && seed.chapterIds.includes(chapterId));
+    let kwScore = 0;
+    const matchedTokens = new Set<string>();
+    let phraseMatched = false;
 
     for (const kw of seed.keywords) {
-      const kwLow = kw.toLowerCase();
-      if (kwLow.includes(' ')) {
-        if (queryLower.includes(kwLow)) score += 28;
-      } else if (tokens.includes(kwLow)) {
-        score += 14;
-      } else if (tokens.some((t) => t.length >= 4 && (kwLow.startsWith(t) || t.startsWith(kwLow)))) {
-        score += 7;
+      const kwNorm = kw.toLowerCase().replace(/['’]/g, '').trim();
+      if (kwNorm.includes(' ')) {
+        if (queryNorm.includes(kwNorm)) {
+          kwScore += 30;
+          phraseMatched = true;
+          for (const kt of tokenize(kwNorm)) {
+            if (tokens.includes(kt)) matchedTokens.add(kt);
+          }
+        }
+      } else if (tokens.includes(kwNorm)) {
+        kwScore += 14;
+        matchedTokens.add(kwNorm);
+      } else if (
+        kwNorm.length >= 5 &&
+        tokens.some((t) => t.length >= 5 && (kwNorm.startsWith(t) || t.startsWith(kwNorm)))
+      ) {
+        kwScore += 8;
+        const hit = tokens.find((t) => t.length >= 5 && (kwNorm.startsWith(t) || t.startsWith(kwNorm)));
+        if (hit) matchedTokens.add(hit);
       }
     }
 
-    const titleLow = seed.title.toLowerCase();
+    const titleTokens = new Set(tokenize(seed.title));
     for (const t of tokens) {
-      if (t.length >= 3 && titleLow.includes(t)) score += 8;
-    }
-
-    if (subjectSlug && subjectSlug !== 'all' && seed.subjects.includes(subjectSlug)) {
-      score += 4;
-    }
-
-    if (score >= 14) {
-      // Favor videos aimed at the student's age/standard
-      if (standard >= seed.minStandard && standard <= seed.maxStandard) {
-        score += 16;
-      } else {
-        const dist =
-          standard < seed.minStandard ? seed.minStandard - standard : standard - seed.maxStandard;
-        score -= Math.min(14, dist * 3);
+      if (titleTokens.has(t)) {
+        kwScore += 6;
+        matchedTokens.add(t);
       }
     }
 
-    return { seed, score };
-  })
-    .filter((entry) => entry.score >= 16)
-    .sort((a, b) => b.score - a.score);
+    // Strict relevance gate so partial 1-word overlap never returns an off-topic video
+    if (!exactChapter) {
+      if (tokens.length === 0 || kwScore < 14) continue;
+      if (tokens.length === 2 && !phraseMatched && matchedTokens.size < 2) continue;
+      if (tokens.length >= 3) {
+        const needed = Math.ceil(tokens.length * 0.6);
+        if (matchedTokens.size < needed && !(phraseMatched && matchedTokens.size >= 2)) continue;
+      }
+    }
+
+    let score = (exactChapter ? 55 : 0) + kwScore;
+    if (standard >= seed.minStandard && standard <= seed.maxStandard) {
+      score += 16;
+    } else {
+      const dist =
+        standard < seed.minStandard ? seed.minStandard - standard : standard - seed.maxStandard;
+      score -= Math.min(14, dist * 3);
+    }
+
+    scored.push({ seed, score });
+  }
+
+  scored.sort((a, b) => b.score - a.score);
 
   const seen = new Set<string>();
   const out: YouTubeVideoItem[] = [];
@@ -586,50 +552,40 @@ export function buildYouTubeSearchLinks(
   const clean = topic.replace(/[“”"']/g, '').replace(/\s+/g, ' ').trim();
   const subjectName =
     subjectSlug && subjectSlug !== 'all' ? getSubjectMeta(subjectSlug).shortName : '';
-  const levelHint = standard <= 5 ? `for kids Class ${standard}` : `Class ${standard}`;
-
-  const q1 = `${clean} ${levelHint} ${subjectName} explained animation`.replace(/\s+/g, ' ').trim();
-  const q2 = `${clean} Class ${standard} NCERT Khan Academy`.replace(/\s+/g, ' ').trim();
-  const q3 = `${clean} ${subjectName} quick revision examples`.replace(/\s+/g, ' ').trim();
+  const query = `${clean} Class ${standard} ${subjectName} explained`.replace(/\s+/g, ' ').trim();
 
   return [
     {
-      label: 'Animated concept videos',
-      query: q1,
-      url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q1)}`,
-    },
-    {
-      label: `Class ${standard} / NCERT lessons`,
-      query: q2,
-      url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q2)}`,
-    },
-    {
-      label: 'Examples & quick revision',
-      query: q3,
-      url: `https://www.youtube.com/results?search_query=${encodeURIComponent(q3)}`,
+      label: `Search YouTube`,
+      query,
+      url: `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
     },
   ];
 }
 
-// ---- Live YouTube discovery (with fast circuit breaker + cache) ----
+// ---- Optional official YouTube Data API v3 lookup (safeSearch=strict + title relevance filter) ----
 
 const CACHE_TTL_MS = 30 * 60_000;
 const liveCache = new Map<string, { expiresAt: number; result: VideoRecommendationResult }>();
 let youtubeOfflineUntil = 0;
 
-function isYouTubeCircuitOpen(): boolean {
-  return Date.now() < youtubeOfflineUntil;
-}
-
-function tripYouTubeCircuit(): void {
-  youtubeOfflineUntil = Date.now() + 5 * 60_000;
+function decodeHtmlEntities(s: string): string {
+  return s
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .trim();
 }
 
 async function fetchViaYouTubeApi(
+  topic: string,
   query: string,
   limit: number,
   apiKey: string
 ): Promise<YouTubeVideoItem[] | null> {
+  if (Date.now() < youtubeOfflineUntil) return null;
   try {
     const url = new URL('https://www.googleapis.com/youtube/v3/search');
     url.searchParams.set('part', 'snippet');
@@ -649,20 +605,26 @@ async function fetchViaYouTubeApi(
     const data = (await res.json()) as {
       items?: Array<{
         id?: { videoId?: string };
-        snippet?: {
-          title?: string;
-          channelTitle?: string;
-          thumbnails?: { high?: { url?: string }; medium?: { url?: string } };
-        };
+        snippet?: { title?: string; channelTitle?: string };
       }>;
     };
+
+    const queryTokens = tokenize(topic);
     const out: YouTubeVideoItem[] = [];
     for (const item of data.items ?? []) {
       const id = item.id?.videoId;
       if (!id || !VIDEO_ID_RE.test(id)) continue;
+      const title = decodeHtmlEntities(item.snippet?.title || '');
+      if (!title) continue;
+      // Require the returned video title to actually mention the topic
+      if (queryTokens.length > 0) {
+        const titleLow = title.toLowerCase();
+        const hits = queryTokens.filter((t) => titleLow.includes(t)).length;
+        if (hits < Math.ceil(queryTokens.length * 0.5)) continue;
+      }
       out.push({
         videoId: id,
-        title: decodeHtmlEntities(item.snippet?.title || 'Educational video'),
+        title,
         channel: decodeHtmlEntities(item.snippet?.channelTitle || 'YouTube'),
         url: `https://www.youtube.com/watch?v=${id}`,
         embedUrl: `https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&autoplay=1`,
@@ -672,103 +634,7 @@ async function fetchViaYouTubeApi(
     }
     return out;
   } catch {
-    tripYouTubeCircuit();
-    return null;
-  }
-}
-
-function decodeHtmlEntities(s: string): string {
-  return s
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .trim();
-}
-
-function extractVideoRenderers(node: unknown, acc: YouTubeVideoItem[], seen: Set<string>, limit: number): void {
-  if (!node || typeof node !== 'object' || acc.length >= limit) return;
-  if (Array.isArray(node)) {
-    for (const item of node) {
-      extractVideoRenderers(item, acc, seen, limit);
-      if (acc.length >= limit) return;
-    }
-    return;
-  }
-  const obj = node as Record<string, unknown>;
-  if (obj.videoRenderer && typeof obj.videoRenderer === 'object') {
-    const vr = obj.videoRenderer as {
-      videoId?: string;
-      title?: { runs?: Array<{ text?: string }>; simpleText?: string };
-      ownerText?: { runs?: Array<{ text?: string }> };
-      longBylineText?: { runs?: Array<{ text?: string }> };
-      lengthText?: { simpleText?: string };
-    };
-    const id = vr.videoId;
-    const duration = vr.lengthText?.simpleText;
-    // Skip live streams (no duration) and invalid IDs
-    if (id && VIDEO_ID_RE.test(id) && duration && !seen.has(id)) {
-      const title =
-        vr.title?.runs?.map((r) => r.text ?? '').join('').trim() ||
-        vr.title?.simpleText?.trim() ||
-        '';
-      const channel =
-        vr.ownerText?.runs?.[0]?.text?.trim() ||
-        vr.longBylineText?.runs?.[0]?.text?.trim() ||
-        'YouTube';
-      if (title) {
-        seen.add(id);
-        acc.push({
-          videoId: id,
-          title,
-          channel,
-          duration,
-          url: `https://www.youtube.com/watch?v=${id}`,
-          embedUrl: `https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&autoplay=1`,
-          thumbnailUrl: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
-        });
-      }
-    }
-    return;
-  }
-  for (const val of Object.values(obj)) {
-    if (val && typeof val === 'object') {
-      extractVideoRenderers(val, acc, seen, limit);
-      if (acc.length >= limit) return;
-    }
-  }
-}
-
-async function fetchViaPublicYouTubeSearch(
-  query: string,
-  limit: number
-): Promise<YouTubeVideoItem[] | null> {
-  try {
-    const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&hl=en&gl=IN`;
-    const res = await fetch(url, {
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-        'Accept-Language': 'en-US,en;q=0.9',
-      },
-      signal: AbortSignal.timeout(2500),
-      cache: 'no-store',
-    });
-    if (!res.ok) return null;
-    const html = await res.text();
-    const marker = 'var ytInitialData = ';
-    const startIdx = html.indexOf(marker);
-    if (startIdx < 0) return null;
-    const jsonStart = startIdx + marker.length;
-    const endIdx = html.indexOf(';</script>', jsonStart);
-    if (endIdx < 0) return null;
-    const parsed = JSON.parse(html.slice(jsonStart, endIdx)) as unknown;
-    const out: YouTubeVideoItem[] = [];
-    extractVideoRenderers(parsed, out, new Set(), limit);
-    return out;
-  } catch {
-    tripYouTubeCircuit();
+    youtubeOfflineUntil = Date.now() + 5 * 60_000;
     return null;
   }
 }
@@ -800,58 +666,38 @@ export async function getRelevantYouTubeVideos(params: {
     limit,
   });
 
-  const subjectName =
-    subjectSlug !== 'all' ? getSubjectMeta(subjectSlug).shortName : '';
-  const searchQuery = `${topic} ${standard <= 5 ? `for kids Class ${standard}` : `Class ${standard}`} ${subjectName} explained`
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  let liveVideos: YouTubeVideoItem[] | null = null;
-  let source: VideoRecommendationResult['source'] = curated.length > 0 ? 'curated' : 'search-only';
-
-  if (!isYouTubeCircuitOpen()) {
-    const apiKey = process.env.YOUTUBE_API_KEY?.trim();
-    if (apiKey) {
-      liveVideos = await fetchViaYouTubeApi(searchQuery, limit, apiKey);
-      if (liveVideos && liveVideos.length > 0) source = 'youtube-api';
-    }
-    if ((!liveVideos || liveVideos.length === 0) && !isYouTubeCircuitOpen() && curated.length < limit) {
-      liveVideos = await fetchViaPublicYouTubeSearch(searchQuery, limit);
-      if (liveVideos && liveVideos.length > 0) source = 'youtube-live';
-    }
+  let apiVideos: YouTubeVideoItem[] | null = null;
+  const apiKey = process.env.YOUTUBE_API_KEY?.trim();
+  if (apiKey && curated.length < limit) {
+    const subjectName =
+      subjectSlug !== 'all' ? getSubjectMeta(subjectSlug).shortName : '';
+    const searchQuery = `${topic} Class ${standard} ${subjectName} explained`
+      .replace(/\s+/g, ' ')
+      .trim();
+    apiVideos = await fetchViaYouTubeApi(topic, searchQuery, limit, apiKey);
   }
 
-  // Merge: keep verified curated hits first (guaranteed classroom-safe), fill remaining slots with live YouTube results
   const merged: YouTubeVideoItem[] = [];
   const seen = new Set<string>();
-  const ordered =
-    source === 'youtube-api'
-      ? [...(liveVideos ?? []), ...curated]
-      : [...curated, ...(liveVideos ?? [])];
-
-  for (const v of ordered) {
+  for (const v of [...curated, ...(apiVideos ?? [])]) {
     if (!VIDEO_ID_RE.test(v.videoId) || seen.has(v.videoId)) continue;
     seen.add(v.videoId);
     merged.push(v);
     if (merged.length >= limit) break;
   }
 
-  const sourceLabel =
-    source === 'youtube-api'
-      ? 'YouTube · Live Search'
-      : source === 'youtube-live'
-        ? curated.length > 0
-          ? 'Curated + YouTube Live'
-          : 'YouTube · Live Search'
-        : merged.length > 0
-          ? 'Curated Educational Picks'
-          : 'Direct YouTube Search';
+  const source: VideoRecommendationResult['source'] =
+    apiVideos && apiVideos.length > 0
+      ? 'youtube-api'
+      : merged.length > 0
+        ? 'curated'
+        : 'search-only';
 
   const result: VideoRecommendationResult = {
     topic,
     standard,
-    source: merged.length > 0 ? source : 'search-only',
-    sourceLabel,
+    source,
+    sourceLabel: source === 'search-only' ? 'YouTube Search' : 'YouTube',
     videos: merged,
     searchLinks,
   };

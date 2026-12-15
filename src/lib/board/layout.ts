@@ -100,6 +100,10 @@ export function compileBoardLayout(input: BoardLayoutInput): BoardElement[] {
   const seedBase = hashString(`${input.title}|${input.layout}`);
   const nodes = input.nodes.slice(0, 7);
 
+  const hasRightRail = Boolean(input.roughAnalogy?.trim() || input.commonMistake);
+  // Shift main sketch block cleanly to center when there is no right-hand sticky rail
+  const shiftX = hasRightRail ? 0 : 144;
+
   // ---- Header (Step 1) ----
   elements.push({
     id: 'board-header',
@@ -107,11 +111,11 @@ export function compileBoardLayout(input: BoardLayoutInput): BoardElement[] {
     step: 1,
     x: 42,
     y: 24,
-    w: 760,
+    w: hasRightRail ? 760 : 760,
     h: 82,
     label: input.title,
     sublabel: input.oneLiner,
-    eyebrow: 'ROUGH IDEA',
+    eyebrow: 'CONCEPT BOARD',
     tone: 'primary',
     seed: seedBase + 1,
   });
@@ -125,24 +129,26 @@ export function compileBoardLayout(input: BoardLayoutInput): BoardElement[] {
     w: 244,
     h: 50,
     label: input.badgeText,
-    eyebrow: 'LEVEL & SCOPE',
+    eyebrow: 'CLASS & SUBJECT',
     tone: 'neutral',
     seed: seedBase + 2,
   });
 
-  // Dashed classroom margin separating Sketch Zone (left) and Intuition Rail (right)
-  elements.push({
-    id: 'margin-divider',
-    kind: 'divider',
-    step: 4,
-    x: 810,
-    y: 124,
-    w: 2,
-    h: 350,
-    label: '',
-    tone: 'neutral',
-    seed: seedBase + 3,
-  });
+  if (hasRightRail) {
+    // Dashed classroom margin separating Sketch Zone (left) and Intuition Rail (right)
+    elements.push({
+      id: 'margin-divider',
+      kind: 'divider',
+      step: 4,
+      x: 810,
+      y: 124,
+      w: 2,
+      h: 350,
+      label: '',
+      tone: 'neutral',
+      seed: seedBase + 3,
+    });
+  }
 
   // ---- Main Sketch Zone: x=40..792 (w=752, cx=416), y=126..472 (h=346, cy=299) ----
   const rectMap = new Map<string, BoxRect>();
@@ -405,7 +411,7 @@ export function compileBoardLayout(input: BoardLayoutInput): BoardElement[] {
       id: p.node.id,
       kind: p.kind,
       step: p.step,
-      x: Math.round(p.x),
+      x: Math.round(p.x + shiftX),
       y: Math.round(p.y),
       w: Math.round(p.w),
       h: Math.round(p.h),
@@ -469,26 +475,26 @@ export function compileBoardLayout(input: BoardLayoutInput): BoardElement[] {
     elements.push(arrow);
   });
 
-  // ---- Right Intuition Rail (Step 4) ----
-  const analogyText =
-    input.roughAnalogy?.trim() ||
-    'Picture each box on the left as a teammate with one clear job — follow the arrows to see the whole story.';
-  elements.push({
-    id: 'sticky-analogy',
-    kind: 'sticky',
-    step: 4,
-    x: 834,
-    y: 136,
-    w: 244,
-    h: input.commonMistake ? 156 : 220,
-    eyebrow: 'THINK OF IT LIKE…',
-    label: analogyText,
-    detail: `Everyday intuition: ${analogyText}`,
-    tone: 'amber',
-    rotate: -1.4,
-    citationIndex: input.coreCitationIndex,
-    seed: seedBase + 701,
-  });
+  // ---- Right Intuition Rail (only rendered when textbook has a real analogy or misconception) ----
+  const analogyText = input.roughAnalogy?.trim();
+  if (analogyText) {
+    elements.push({
+      id: 'sticky-analogy',
+      kind: 'sticky',
+      step: 4,
+      x: 834,
+      y: 136,
+      w: 244,
+      h: input.commonMistake ? 156 : 220,
+      eyebrow: 'IN EVERYDAY TERMS',
+      label: analogyText,
+      detail: analogyText,
+      tone: 'amber',
+      rotate: -1.4,
+      citationIndex: input.coreCitationIndex,
+      seed: seedBase + 701,
+    });
+  }
 
   if (input.commonMistake) {
     elements.push({
@@ -496,20 +502,22 @@ export function compileBoardLayout(input: BoardLayoutInput): BoardElement[] {
       kind: 'sticky',
       step: 4,
       x: 834,
-      y: 312,
+      y: analogyText ? 312 : 176,
       w: 244,
-      h: 152,
-      eyebrow: 'WATCH OUT!',
+      h: 168,
+      eyebrow: 'COMMON MISTAKE',
       label: input.commonMistake.truth,
       sublabel: `Not: ${input.commonMistake.myth}`,
-      detail: `Common mix-up: “${input.commonMistake.myth}” — Actually: ${input.commonMistake.truth}`,
+      detail: `Not: “${input.commonMistake.myth}” — ${input.commonMistake.truth}`,
       tone: 'rose',
       rotate: 1.2,
       seed: seedBase + 702,
     });
   }
 
-  // ---- Bottom Formula & Golden Rule Strip (Step 3 / Step 4) ----
+  const takeawayStep = hasRightRail ? 4 : 3;
+
+  // ---- Bottom Formula & Golden Rule Strip ----
   if (input.formula) {
     elements.push({
       id: 'bottom-formula',
@@ -519,9 +527,9 @@ export function compileBoardLayout(input: BoardLayoutInput): BoardElement[] {
       y: 498,
       w: 500,
       h: 88,
-      eyebrow: 'KEY FORMULA / RULE',
+      eyebrow: 'KEY FORMULA',
       label: input.formula,
-      detail: `Key equation or rule from your textbook: ${input.formula}`,
+      detail: input.formula,
       tone: 'sky',
       citationIndex: input.coreCitationIndex,
       seed: seedBase + 801,
@@ -529,12 +537,12 @@ export function compileBoardLayout(input: BoardLayoutInput): BoardElement[] {
     elements.push({
       id: 'bottom-takeaway',
       kind: 'banner',
-      step: 4,
+      step: takeawayStep,
       x: 562,
       y: 498,
       w: 516,
       h: 88,
-      eyebrow: 'BOTTOM LINE',
+      eyebrow: 'KEY TAKEAWAY',
       label: input.bottomLine,
       detail: input.bottomLine,
       tone: 'primary',
@@ -545,12 +553,12 @@ export function compileBoardLayout(input: BoardLayoutInput): BoardElement[] {
     elements.push({
       id: 'bottom-takeaway',
       kind: 'banner',
-      step: 4,
+      step: takeawayStep,
       x: 42,
       y: 502,
       w: 1036,
       h: 82,
-      eyebrow: 'BOTTOM LINE — REMEMBER THIS',
+      eyebrow: 'KEY TAKEAWAY',
       label: input.bottomLine,
       detail: input.bottomLine,
       tone: 'primary',

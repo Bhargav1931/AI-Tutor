@@ -29,10 +29,9 @@ import { VideoShelf } from './VideoShelf';
 
 export function ChapterReaderClient({
   chapter,
-  chunkCount,
 }: {
   chapter: TextbookChapter;
-  chunkCount: number;
+  chunkCount?: number;
 }) {
   const { user, setUser } = useUser();
   const router = useRouter();
@@ -154,8 +153,7 @@ export function ChapterReaderClient({
             </h1>
             <p className="text-sm leading-relaxed text-ink-secondary">{chapter.summary}</p>
             <p className="text-xs text-ink-muted">
-              Source: <span className="font-medium text-ink-secondary">{chapter.bookTitle}</span> ·{' '}
-              {chunkCount} RAG chunks indexed
+              Source: <span className="font-medium text-ink-secondary">{chapter.bookTitle}</span>
             </p>
           </header>
 
@@ -317,7 +315,7 @@ export function ChapterReaderClient({
               </p>
 
               <div className="mt-3 grid grid-cols-2 gap-1.5">
-                {(['story', 'diagram', 'flashcards', 'quiz'] as AnswerMode[]).map((m) => (
+                {(['steps', 'diagram', 'flashcards', 'quiz'] as AnswerMode[]).map((m) => (
                   <button
                     key={m}
                     type="button"

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getRequestUser } from '@/lib/auth';
+import { normalizeAnswerMode } from '@/lib/standards';
 import { createSavedNote, listSavedNotes } from '@/lib/store';
 import type { Citation, FlashcardItem, SubjectSlug } from '@/types';
 
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
       standard: parsed.data.standard,
       chapterId: parsed.data.chapterId,
       chapterTitle: parsed.data.chapterTitle,
-      mode: parsed.data.mode,
+      mode: normalizeAnswerMode(parsed.data.mode),
       content: parsed.data.content,
       keyTakeaways: parsed.data.keyTakeaways,
       flashcards: parsed.data.flashcards as FlashcardItem[] | undefined,

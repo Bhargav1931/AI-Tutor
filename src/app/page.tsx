@@ -65,15 +65,15 @@ export default async function HomePage() {
           <div className="space-y-6 lg:col-span-6">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-forest-border bg-forest-tint px-3 py-1 text-xs font-semibold text-forest">
               <Sparkles className="h-3.5 w-3.5 text-ochre" />
-              Class 1–12 Textbook-Grounded RAG Tutor
+              Class 1–12 Textbook Tutor
             </span>
             <h1 className="font-serif text-4xl font-semibold leading-[1.12] tracking-tight text-ink sm:text-5xl">
-              Every textbook chapter, explained your way.
+              Every textbook chapter, explained clearly.
             </h1>
             <p className="max-w-xl text-base leading-relaxed text-ink-secondary">
-              Bookspark reads your subject-wise textbooks and adapts every answer to your exact
-              standard — from playful Class 4 stories to rigorous Class 12 derivations. Ask by
-              text, image, video, or voice, and inspect the exact page cited.
+              Study directly from your Class 1–12 textbooks with page citations, concept boards,
+              flashcards, and quizzes. Ask by text, image, video, or voice — and inspect the exact
+              source page.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
@@ -115,8 +115,8 @@ export default async function HomePage() {
                 Grounded in your textbooks
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
-                Browse chapters subject-wise with a clean reader, or upload your own textbook PDFs.
-                Every tutor answer retrieves indexed chunks and links directly to the cited page.
+                Browse chapters subject-wise or upload your own textbook PDFs. Every answer links
+                directly to the cited page.
               </p>
             </div>
 
@@ -128,8 +128,8 @@ export default async function HomePage() {
                 Ask in text, image, video, or voice
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
-                Type a question, snap a notebook photo, upload or record a short video clip (with
-                automatic keyframe extraction), or speak aloud with live voice transcription.
+                Type a question, attach a notebook photo or short video clip, or speak aloud with
+                live transcription.
               </p>
               <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-medium text-ink-muted">
                 <span className="inline-flex items-center gap-1 rounded-md bg-paper-linen px-2 py-0.5"><ImagePlus className="h-3 w-3" /> Image</span>
@@ -144,11 +144,11 @@ export default async function HomePage() {
                 <Network className="h-5 w-5" />
               </div>
               <h2 className="mt-4 font-serif text-xl font-semibold text-ink">
-                Seven ways to make ideas click
+                Five study formats
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
-                Switch any answer in one click between Clear Explanation, Story Mode, Step-by-Step,
-                Interactive Visual Diagrams, Flip Flashcards, Quick Quiz, and Real-Life Analogies.
+                Switch any answer between Clear Explanation, Step-by-Step, Visual Diagram,
+                Flashcards, and Quick Quiz — or open it on the Concept Board.
               </p>
               <div className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-forest">
                 <Layers className="h-3.5 w-3.5" /> Plus audio read-aloud & saved study notes
@@ -199,7 +199,7 @@ export default async function HomePage() {
       <footer className="border-t border-paper-border bg-white py-8">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 text-xs text-ink-muted sm:px-6 lg:px-8">
           <Logo />
-          <p>Built for curious students · Textbook-grounded RAG with transparent page citations.</p>
+          <p>Class 1–12 textbook study workspace with page citations.</p>
         </div>
       </footer>
     </div>

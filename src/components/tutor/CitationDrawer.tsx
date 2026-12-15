@@ -30,8 +30,10 @@ export function CitationDrawer({
               [{citation.index}]
             </span>
             <div>
-              <h3 className="text-sm font-semibold text-ink">Retrieved Textbook Passage</h3>
-              <p className="text-[11px] text-ink-muted">RAG relevance match: {citation.score}%</p>
+              <h3 className="text-sm font-semibold text-ink">Textbook Source</h3>
+              <p className="text-[11px] text-ink-muted">
+                Class {citation.standard} · Page {citation.page}
+              </p>
             </div>
           </div>
           <button
@@ -63,13 +65,6 @@ export function CitationDrawer({
               {citation.chapterTitle}
             </h4>
             <p className="mt-0.5 text-sm font-medium text-forest">{citation.sectionHeading}</p>
-          </div>
-
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-paper-muted">
-            <div
-              className="h-full rounded-full bg-forest"
-              style={{ width: `${citation.score}%` }}
-            />
           </div>
 
           <div className="rounded-2xl border border-paper-border bg-white p-4 shadow-soft">
