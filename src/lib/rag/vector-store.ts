@@ -182,7 +182,11 @@ async function sbRestFetch<T>(
     const text = await res.text();
     return { ok: true, data: (text ? JSON.parse(text) : undefined) as T };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Network error';
+    const cause =
+      err && typeof err === 'object' && 'cause' in err
+        ? (err as { cause?: { code?: string } }).cause?.code
+        : undefined;
+    const msg = cause || (err instanceof Error ? err.message : 'Network error');
     markSupabaseOffline(msg);
     return { ok: false, error: msg };
   }

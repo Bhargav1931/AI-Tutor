@@ -1,5 +1,7 @@
-# Optional 100% free, open-source, self-hosted vector & embedding stack.
-# Start with: docker compose -f docker-compose.vector.yml up -d
+# Optional vector & Ollama-only sidecar stack (when running Next.js outside Docker).
+# For the FULL containerized app + Ollama + optional local pgvector Postgres stack,
+# use `docker-compose.yml` (`docker compose up --build`).
+# Start sidecars only: docker compose -f docker-compose.vector.yml up -d
 # Then point .env.local at QDRANT_URL=http://127.0.0.1:6333 and OLLAMA_BASE_URL=http://127.0.0.1:11434
 # (Or skip Docker completely and use the hosted Supabase pgvector DB + `fastembed` gte-small.)
 

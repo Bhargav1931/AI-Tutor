@@ -4,6 +4,7 @@ import { resolveApiKeys } from '@/lib/api-keys';
 import { buildEngineStatus, isVercelRuntime } from '@/lib/env';
 import { getDevDbCounts, probeSupabaseConnection } from '@/lib/store';
 import { getVectorDbStats } from '@/lib/rag/vector-store';
+import { probeOllama } from '@/lib/rag/llm';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,14 +15,18 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const forceProbe = url.searchParams.get('probe') === '1';
 
+  // Run connectivity probe FIRST so the circuit-breaker state is accurate
+  // before getDevDbCounts() and getVectorDbStats() decide whether to hit Supabase.
   const probeStart = performance.now();
-  const [db, counts, vectorStats, { keys, sources }] = await Promise.all([
-    probeSupabaseConnection(forceProbe),
+  const db = await probeSupabaseConnection(forceProbe);
+  const probeMs = Math.round((performance.now() - probeStart) * 10) / 10;
+
+  const [counts, vectorStats, ollama, { keys, sources }] = await Promise.all([
     getDevDbCounts(),
     getVectorDbStats(),
+    probeOllama(),
     resolveApiKeys(req),
   ]);
-  const probeMs = Math.round((performance.now() - probeStart) * 10) / 10;
 
   return NextResponse.json(
     {
@@ -29,6 +34,7 @@ export async function GET(req: Request) {
       database: { ...db, latencyMs: probeMs },
       counts,
       vectorStats,
+      ollama,
       engine: buildEngineStatus(keys, sources),
       runtime: {
         node: process.version,

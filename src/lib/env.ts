@@ -20,6 +20,26 @@ export function isVercelRuntime(): boolean {
   return Boolean(process.env.VERCEL);
 }
 
+export function getOllamaBaseUrl(): string | undefined {
+  const raw = process.env.OLLAMA_BASE_URL?.trim();
+  if (!raw) return undefined;
+  return raw.replace(/\/+$/, '');
+}
+
+export function getOllamaChatModel(): string {
+  return process.env.OLLAMA_CHAT_MODEL?.trim() || 'llama3.2:3b';
+}
+
+export function getOllamaEmbedModel(): string {
+  return process.env.OLLAMA_EMBED_MODEL?.trim() || 'all-minilm';
+}
+
+export function getSupabaseTimeoutMs(): number {
+  const parsed = Number(process.env.SUPABASE_TIMEOUT_MS);
+  if (Number.isFinite(parsed) && parsed >= 1000 && parsed <= 30_000) return Math.round(parsed);
+  return 6000;
+}
+
 export function getSessionSecret(): Uint8Array {
   const secret =
     process.env.SESSION_SECRET?.trim() ||
@@ -78,6 +98,14 @@ export function buildEngineStatus(
       supports: { text: true, image: true, video: 'keyframes', audio: 'transcript' },
     },
     {
+      id: 'ollama',
+      name: 'Ollama (Open-Source LLM)',
+      configured: Boolean(getOllamaBaseUrl()),
+      source: getOllamaBaseUrl() ? 'env' : 'none',
+      maskedKey: getOllamaBaseUrl(),
+      supports: { text: true, image: false, video: 'caption', audio: 'transcript' },
+    },
+    {
       id: 'local-rag',
       name: 'Built-in Textbook Search',
       configured: true,
@@ -109,7 +137,9 @@ export function buildEngineStatus(
     storageLabel = 'Local Store (.data)';
   }
 
-  const cloudCount = providers.filter((p) => p.id !== 'local-rag' && p.configured).length;
+  const cloudCount = providers.filter(
+    (p) => p.id !== 'local-rag' && p.id !== 'ollama' && p.configured
+  ).length;
   const supabaseProjectRef = sbConn.projectRef;
   const baseStorage = { storageProvider, storageLabel, supabaseProjectRef };
 
@@ -157,12 +187,23 @@ export function buildEngineStatus(
       providers,
     };
   }
+  if (getOllamaBaseUrl()) {
+    const chatModel = getOllamaChatModel();
+    return {
+      aiProvider: 'ollama',
+      aiLabel: `Ollama (${chatModel})`,
+      aiDescription: `Free self-hosted open-source LLM (${chatModel}) grounded strictly in your textbooks.`,
+      ...baseStorage,
+      multimodalCloud: false,
+      providers,
+    };
+  }
 
   return {
     aiProvider: 'local-rag',
     aiLabel: 'Textbook',
     aiDescription:
-      'Answers directly from your loaded textbooks. Connect Gemini, OpenAI, Claude, or OpenRouter in Profile for image, video, and audio AI.',
+      'Answers directly from your loaded textbooks. Connect Ollama (open-source) or a cloud key in Developer Console (/dev/models) for LLM synthesis.',
     ...baseStorage,
     multimodalCloud: false,
     providers,

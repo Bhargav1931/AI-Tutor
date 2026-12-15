@@ -47,6 +47,40 @@ Copy `.env.example` to `.env.local` to add optional AI provider keys or Supabase
 3. Optionally add any of `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `OPENROUTER_API_KEY` for cloud multimodal AI.
 4. For **permanent cross-instance storage** on Vercel, create a Supabase project, run `supabase/migrations/001_init.sql` in its SQL Editor, and set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`. (Without Supabase, Bookspark automatically runs on Vercel's `/tmp` store with signed JWT session rehydration across cold starts.)
 
+## Docker & Free Open-Source LLM (Ollama)
+
+Run the full containerized stack (Bookspark Next.js app + **Ollama** with `llama3.2:3b` and `all-minilm` 384-dim embeddings — **no paid API keys required**):
+
+```bash
+# Uses your .env.local Supabase credentials directly (no sandbox firewall) + local Ollama LLM
+docker compose up --build
+```
+
+Open [http://localhost:3000](http://localhost:3000) (student app) or [http://localhost:3000/dev/login](http://localhost:3000/dev/login) (developer console, default `dev@bookspark.edu` / `dev12345` — override via `DEVELOPER_DEFAULT_PASSWORD` in production).
+
+### 100% Offline Local PostgreSQL + pgvector
+
+If you want to run without Supabase Cloud at all (leaves `.env.local` untouched):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.local-db.yml --profile local-db up --build
+```
+
+This starts `pgvector/pgvector:pg17` (auto-applying `001_init.sql` and `002_ncert_vector_db.sql`), PostgREST, and a local-only `/rest/v1` gateway on `127.0.0.1:54321`. Add `--profile qdrant` to also spin up Qdrant.
+
+### Switching the Open-Source LLM & Re-embedding Vectors
+
+- Set `OLLAMA_CHAT_MODEL=qwen2.5:3b` (or `llama3.2:3b`, `gemma2:2b`, etc.) before `docker compose up --build`.
+- After Ollama finishes pulling `all-minilm`, open `/dev/vectors` and click **Rebuild Curated Vectors** to re-embed the built-in chapters with Ollama's neural vectors, or run `scripts/ingest-ncert.py` to ingest official NCERT Class 1–12 PDFs:
+  ```bash
+  pip install -r scripts/requirements-ingest.txt
+  python3 scripts/ingest-ncert.py --classes 1-12 --embedder ollama --vector-db supabase --reembed-curated --resume
+  ```
+
+## Why does Supabase show "Offline Fallback" inside sandbox previews?
+
+Hosted sandbox previews restrict outbound HTTPS to package registries and GitHub only, so `*.supabase.co` returns `ECONNRESET`. Bookspark automatically mirrors reads/writes to `.data/aitutor.json` and `.data/vector-store.json` inside the sandbox. Running via `docker compose up --build`, locally with `npm run dev`, or deploying to Vercel connects directly to your live Supabase Postgres & `pgvector` database.
+
 ## Verification
 
 ```bash

@@ -17,12 +17,13 @@ import type {
   ModelSelectionId,
   ProviderConfigStatus,
 } from '@/types';
+import type { OllamaStatus } from '@/lib/rag/llm';
 import { MODEL_CATALOG } from '@/lib/models';
 import { setSessionHeaderKey } from '@/lib/auth-client';
 import { useUser } from '@/components/UserContext';
 import { cn } from '@/lib/utils';
 
-type CloudProvider = Exclude<AIProviderId, 'local-rag'>;
+type CloudProvider = Exclude<AIProviderId, 'local-rag' | 'ollama'>;
 
 const PROVIDER_META: Record<
   CloudProvider,
@@ -68,6 +69,9 @@ export function DevModelsClient() {
   >({});
   const [savingModel, setSavingModel] = useState(false);
   const [modelMsg, setModelMsg] = useState<string | null>(null);
+  const [ollama, setOllama] = useState<OllamaStatus | null>(null);
+  const [testingOllama, setTestingOllama] = useState(false);
+  const [ollamaMsg, setOllamaMsg] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const loadModels = useCallback(async () => {
     const res = await fetch('/api/models', { cache: 'no-store', credentials: 'same-origin' });
@@ -75,12 +79,34 @@ export function DevModelsClient() {
       const json = (await res.json()) as {
         engine: EngineStatus;
         preferredModel?: ModelSelectionId;
+        ollama?: OllamaStatus;
       };
       setEngine(json.engine);
       setProviders(json.engine.providers);
       if (json.preferredModel) setPreferredModel(json.preferredModel);
+      if (json.ollama) setOllama(json.ollama);
     }
   }, [setEngine]);
+
+  async function testOllama() {
+    setTestingOllama(true);
+    setOllamaMsg(null);
+    try {
+      const res = await fetch('/api/models/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'ollama' }),
+      });
+      const json = (await res.json()) as { ok?: boolean; message?: string; ollama?: OllamaStatus };
+      if (json.ollama) setOllama(json.ollama);
+      setOllamaMsg({
+        ok: Boolean(json.ok),
+        msg: json.message || (json.ok ? 'Ollama connected.' : 'Ollama unreachable.'),
+      });
+    } finally {
+      setTestingOllama(false);
+    }
+  }
 
   useEffect(() => {
     void loadModels();
@@ -231,6 +257,100 @@ export function DevModelsClient() {
           ))}
         </select>
         {modelMsg && <p className="mt-2 text-xs text-emerald-400">{modelMsg}</p>}
+      </section>
+
+      {/* Open-Source Self-Hosted LLM (Ollama) */}
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-white">
+              Ollama — Free Open-Source LLM (No API Key)
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Runs open-weights models (Llama 3.2 3B, Qwen 2.5 3B) plus{' '}
+              <code className="font-mono">all-minilm</code> 384-dim embeddings locally via Docker.
+              Used automatically in <strong>Auto</strong> mode when no cloud API key is set.
+            </p>
+          </div>
+          <span
+            className={cn(
+              'rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold',
+              ollama?.live
+                ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
+                : ollama?.configured
+                  ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30'
+                  : 'bg-slate-800 text-slate-400'
+            )}
+          >
+            {ollama?.live ? 'ONLINE' : ollama?.configured ? 'OFFLINE' : 'NOT SET'}
+          </span>
+        </div>
+
+        <div className="grid gap-2 text-xs sm:grid-cols-3">
+          <div className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
+            <p className="font-mono text-[10px] uppercase text-slate-500">Endpoint</p>
+            <p className="mt-0.5 truncate font-mono text-slate-200">
+              {ollama?.baseUrl || 'OLLAMA_BASE_URL not set'}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
+            <p className="font-mono text-[10px] uppercase text-slate-500">Chat Model</p>
+            <p className="mt-0.5 font-mono text-emerald-300">
+              {ollama?.chatModel || 'llama3.2:3b'}
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
+            <p className="font-mono text-[10px] uppercase text-slate-500">Embed Model</p>
+            <p className="mt-0.5 font-mono text-sky-300">
+              {ollama?.embedModel || 'all-minilm'}
+            </p>
+          </div>
+        </div>
+
+        {ollama && ollama.installedModels.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="font-mono text-slate-500">Installed:</span>
+            {ollama.installedModels.map((m) => (
+              <span
+                key={m}
+                className="rounded-md border border-slate-800 bg-slate-950 px-2 py-0.5 font-mono text-slate-200"
+              >
+                {m}
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <code className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-emerald-300">
+            docker compose up --build
+          </code>
+          <button
+            type="button"
+            disabled={testingOllama}
+            onClick={() => void testOllama()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-emerald-500/40 hover:text-emerald-300 disabled:opacity-50"
+          >
+            {testingOllama ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Cpu className="h-3.5 w-3.5" />}
+            Test Ollama
+          </button>
+        </div>
+
+        {ollamaMsg && (
+          <p
+            className={cn(
+              'flex items-center gap-1.5 text-[11px]',
+              ollamaMsg.ok ? 'text-emerald-300' : 'text-amber-300'
+            )}
+          >
+            {ollamaMsg.ok ? (
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <XCircle className="h-3.5 w-3.5 shrink-0" />
+            )}
+            {ollamaMsg.msg}
+          </p>
+        )}
       </section>
 
       {/* Provider Keys */}

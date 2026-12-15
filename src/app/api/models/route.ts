@@ -8,13 +8,14 @@ import {
   type CloudProviderKey,
 } from '@/lib/api-keys';
 import { buildEngineStatus } from '@/lib/env';
+import { probeOllama } from '@/lib/rag/llm';
 
 export async function GET(req: Request) {
   const gate = await requireDeveloper(req);
   if (!gate.ok) return gate.response;
-  const { keys, sources } = await resolveApiKeys(req);
+  const [{ keys, sources }, ollama] = await Promise.all([resolveApiKeys(req), probeOllama()]);
   return NextResponse.json(
-    { engine: buildEngineStatus(keys, sources) },
+    { engine: buildEngineStatus(keys, sources), ollama },
     { headers: { 'Cache-Control': 'no-store' } }
   );
 }

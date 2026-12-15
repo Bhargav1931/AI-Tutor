@@ -91,6 +91,39 @@ export const MODEL_CATALOG: ModelCatalogItem[] = [
     supports: { text: true, image: true, video: 'keyframes', audio: 'transcript' },
   },
   {
+    id: 'ollama-auto',
+    provider: 'ollama',
+    apiModel: 'ollama-auto',
+    label: 'Ollama (Open-Source Default)',
+    shortLabel: 'Ollama',
+    providerLabel: 'Ollama · Local',
+    description: 'Free self-hosted open-source LLM via OLLAMA_BASE_URL & OLLAMA_CHAT_MODEL (no API key).',
+    badge: 'Open Source',
+    supports: { text: true, image: false, video: 'caption', audio: 'transcript' },
+  },
+  {
+    id: 'ollama-llama3.2',
+    provider: 'ollama',
+    apiModel: 'llama3.2:3b',
+    label: 'Llama 3.2 3B (Ollama)',
+    shortLabel: 'Llama 3.2',
+    providerLabel: 'Ollama · Local',
+    description: 'Fast open-weights 3B model for textbook explanations, steps, and quizzes.',
+    badge: 'Open Source',
+    supports: { text: true, image: false, video: 'caption', audio: 'transcript' },
+  },
+  {
+    id: 'ollama-qwen2.5',
+    provider: 'ollama',
+    apiModel: 'qwen2.5:3b',
+    label: 'Qwen 2.5 3B (Ollama)',
+    shortLabel: 'Qwen 2.5',
+    providerLabel: 'Ollama · Local',
+    description: 'Strong open-source math, science, and structured JSON reasoning model.',
+    badge: 'Open Source',
+    supports: { text: true, image: false, video: 'caption', audio: 'transcript' },
+  },
+  {
     id: 'local-rag',
     provider: 'local-rag',
     apiModel: 'local-rag',
@@ -113,7 +146,7 @@ export function getModelMeta(id?: string): ModelCatalogItem {
 }
 
 export const CLOUD_PROVIDERS: Array<{
-  id: Exclude<AIProviderId, 'local-rag'>;
+  id: Exclude<AIProviderId, 'local-rag' | 'ollama'>;
   name: string;
   envVar: string;
   placeholder: string;

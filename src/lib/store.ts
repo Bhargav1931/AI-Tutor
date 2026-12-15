@@ -15,13 +15,15 @@ import type {
   UserRole,
 } from '@/types';
 import { CURATED_CHAPTERS } from '@/data/textbooks';
-import { isSupabaseServiceConfigured, isVercelRuntime } from './env';
+import { getSupabaseTimeoutMs, isSupabaseServiceConfigured, isVercelRuntime } from './env';
 import {
+  classifySupabaseError,
   getSupabaseConnectivity,
   markSupabaseLive,
   markSupabaseOffline,
   resetSupabaseCircuit,
   shouldAttemptSupabase,
+  type SupabaseErrorKind,
 } from './supabase-status';
 import { todayDateString } from './utils';
 
@@ -50,6 +52,16 @@ export function isConfiguredDeveloperEmail(email: string): boolean {
     .includes(target);
 }
 
+function extractErrorReason(err: unknown): string {
+  if (err && typeof err === 'object') {
+    const cause = (err as { cause?: { code?: string; message?: string } }).cause;
+    if (cause?.code) return cause.code;
+    const msg = (err as { message?: string }).message;
+    if (msg) return msg;
+  }
+  return 'Network error';
+}
+
 function getSupabaseAdmin(): SupabaseClient | null {
   if (!isSupabaseServiceConfigured() || !shouldAttemptSupabase()) return null;
   if (supabaseAdmin === undefined) {
@@ -57,16 +69,17 @@ function getSupabaseAdmin(): SupabaseClient | null {
       if (!shouldAttemptSupabase()) {
         throw new DOMException('Supabase unreachable', 'AbortError');
       }
-      const timeoutSignal = AbortSignal.timeout(2500);
+      const timeoutSignal = AbortSignal.timeout(getSupabaseTimeoutMs());
       const signal = init?.signal
         ? AbortSignal.any([init.signal, timeoutSignal])
         : timeoutSignal;
       try {
         return await fetch(input, { ...init, signal });
       } catch (err) {
-        markSupabaseOffline(err instanceof Error ? err.message : 'Network error');
+        const reason = extractErrorReason(err);
+        markSupabaseOffline(reason, classifySupabaseError(reason));
         // Throwing AbortError stops supabase-js internal retry backoff immediately
-        throw new DOMException('Supabase unreachable', 'AbortError');
+        throw new DOMException(reason, 'AbortError');
       }
     };
     supabaseAdmin = createClient(
@@ -112,8 +125,14 @@ async function trySupabase<T>(fn: (sb: SupabaseClient) => Promise<T>): Promise<{
       markSupabaseLive();
       throw err;
     }
-    const reason = err instanceof Error ? err.message : 'Supabase connection error';
-    markSupabaseOffline(reason);
+    const reason = extractErrorReason(err);
+    const kind = classifySupabaseError(reason);
+    if (
+      shouldAttemptSupabase() &&
+      (isNetworkOrMissingTableError(err) || kind === 'network-blocked' || kind === 'timeout')
+    ) {
+      markSupabaseOffline(reason, kind);
+    }
     return { ok: false };
   }
 }
@@ -577,22 +596,51 @@ export async function probeSupabaseConnection(force = false): Promise<{
   live: boolean;
   projectRef?: string;
   error?: string;
+  errorKind?: SupabaseErrorKind;
+  hint?: string;
+  lastCheckedAt?: string;
+  nextRetryAt?: string;
 }> {
   const configured = isSupabaseServiceConfigured();
   if (!configured) return { configured: false, live: false };
   if (force) resetSupabaseCircuit();
 
   const existing = getSupabaseConnectivity();
+  const buildHint = (kind?: SupabaseErrorKind, err?: string): string | undefined => {
+    if (kind === 'auth') {
+      return 'Supabase rejected SUPABASE_SERVICE_ROLE_KEY. Copy the fresh service_role key from Project Settings → API.';
+    }
+    if (kind === 'schema') {
+      return 'Required tables are missing. Apply supabase/migrations/001_init.sql and 002_ncert_vector_db.sql in the SQL Editor.';
+    }
+    if (kind === 'timeout') {
+      return 'Connection timed out. A paused Supabase free-tier project may need waking in the dashboard, or increase SUPABASE_TIMEOUT_MS.';
+    }
+    if (kind === 'network-blocked') {
+      return `TCP/TLS to Supabase was reset (${err || 'network error'}). In sandboxed previews, outbound HTTPS to *.supabase.co is blocked by the sandbox firewall. Run via "docker compose up --build" locally or deploy to Vercel to connect live.`;
+    }
+    return undefined;
+  };
+
   if (!force && !shouldAttemptSupabase()) {
     return {
       configured: true,
       live: false,
       projectRef: existing.projectRef,
       error: existing.lastError,
+      errorKind: existing.errorKind,
+      hint: buildHint(existing.errorKind, existing.lastError),
+      lastCheckedAt: existing.lastCheckedAt,
+      nextRetryAt: existing.nextRetryAt,
     };
   }
   if (!force && existing.status === 'live') {
-    return { configured: true, live: true, projectRef: existing.projectRef };
+    return {
+      configured: true,
+      live: true,
+      projectRef: existing.projectRef,
+      lastCheckedAt: existing.lastCheckedAt,
+    };
   }
 
   try {
@@ -601,24 +649,53 @@ export async function probeSupabaseConnection(force = false): Promise<{
     const res = await fetch(`${baseUrl}/rest/v1/students?select=id&limit=1`, {
       method: 'HEAD',
       headers: { apikey: key, Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(2000),
+      signal: AbortSignal.timeout(Math.max(8000, getSupabaseTimeoutMs())),
       cache: 'no-store',
     });
     if (res.ok) {
       markSupabaseLive();
-      return { configured: true, live: true, projectRef: existing.projectRef };
+      const updated = getSupabaseConnectivity();
+      return {
+        configured: true,
+        live: true,
+        projectRef: updated.projectRef,
+        lastCheckedAt: updated.lastCheckedAt,
+      };
     }
-    const reason = `HTTP ${res.status}`;
-    markSupabaseOffline(reason);
-    return { configured: true, live: false, projectRef: existing.projectRef, error: reason };
+    const kind = classifySupabaseError(undefined, res.status);
+    const reason =
+      res.status === 401 || res.status === 403
+        ? `Invalid API key (HTTP ${res.status})`
+        : res.status === 404
+          ? `Missing students table (HTTP 404)`
+          : `HTTP ${res.status}`;
+    markSupabaseOffline(reason, kind);
+    const updated = getSupabaseConnectivity();
+    return {
+      configured: true,
+      live: false,
+      projectRef: updated.projectRef,
+      error: reason,
+      errorKind: kind,
+      hint: buildHint(kind, reason),
+      lastCheckedAt: updated.lastCheckedAt,
+      nextRetryAt: updated.nextRetryAt,
+    };
   } catch (err) {
-    const cause =
-      err && typeof err === 'object' && 'cause' in err
-        ? (err as { cause?: { code?: string } }).cause?.code
-        : undefined;
-    const reason = cause || (err instanceof Error ? err.message : 'Network error');
-    markSupabaseOffline(reason);
-    return { configured: true, live: false, projectRef: existing.projectRef, error: reason };
+    const reason = extractErrorReason(err);
+    const kind = classifySupabaseError(reason);
+    markSupabaseOffline(reason, kind);
+    const updated = getSupabaseConnectivity();
+    return {
+      configured: true,
+      live: false,
+      projectRef: updated.projectRef,
+      error: reason,
+      errorKind: kind,
+      hint: buildHint(kind, reason),
+      lastCheckedAt: updated.lastCheckedAt,
+      nextRetryAt: updated.nextRetryAt,
+    };
   }
 }
 
@@ -1418,7 +1495,8 @@ export async function getDevDbCounts(): Promise<{
     const countOf = async (table: string, filter?: [string, string]) => {
       let q = sb.from(table).select('*', { count: 'exact', head: true });
       if (filter) q = q.eq(filter[0], filter[1]);
-      const { count } = await q;
+      const { count, error } = await q;
+      if (error) throw error;
       return count ?? 0;
     };
     const [
