@@ -93,12 +93,20 @@ export function DevOverviewClient() {
     setBrowserSb({ state: 'checking' });
     const started = performance.now();
     try {
-      const res = await fetch(`${pub.url}/rest/v1/`, {
+      let res = await fetch(`${pub.url}/rest/v1/`, {
         method: 'GET',
         headers: { apikey: pub.anonKey, Accept: 'application/json' },
         signal: AbortSignal.timeout(6000),
         cache: 'no-store',
       });
+      if (res.status === 404) {
+        res = await fetch(`${pub.url}/auth/v1/health`, {
+          method: 'GET',
+          headers: { apikey: pub.anonKey, Accept: 'application/json' },
+          signal: AbortSignal.timeout(6000),
+          cache: 'no-store',
+        });
+      }
       const latencyMs = Math.round(performance.now() - started);
       if (res.ok) {
         setBrowserSb({ state: 'live', status: res.status, latencyMs });

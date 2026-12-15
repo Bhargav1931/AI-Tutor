@@ -429,8 +429,16 @@ class SupabaseWriter:
     def __init__(self) -> None:
         import httpx  # type: ignore
 
-        url = os.environ.get("NEXT_PUBLIC_SUPABASE_URL", "").strip().rstrip("/")
-        key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+        url = (
+            os.environ.get("NEXT_PUBLIC_SUPABASE_URL")
+            or os.environ.get("SUPABASE_URL")
+            or ""
+        ).strip().rstrip("/")
+        key = (
+            os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+            or os.environ.get("SUPABASE_SECRET_KEY")
+            or ""
+        ).strip()
         if not url or not key:
             raise SystemExit(
                 "Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in .env.local / environment."

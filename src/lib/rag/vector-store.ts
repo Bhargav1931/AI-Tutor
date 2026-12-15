@@ -16,6 +16,7 @@ import {
 } from './embeddings';
 import {
   getSupabaseServiceRoleKey,
+  getSupabaseTimeoutMs,
   getSupabaseUrl,
   isSupabaseServiceConfigured,
   isVercelRuntime,
@@ -175,7 +176,7 @@ async function sbRestFetch<T>(
         'Content-Type': 'application/json',
         ...(init.headers || {}),
       },
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.timeout(Math.max(timeoutMs, getSupabaseTimeoutMs())),
       cache: 'no-store',
     });
     if (!res.ok) {
