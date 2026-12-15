@@ -1,0 +1,19 @@
+# Override file for 100% offline local PostgreSQL 17 + pgvector inside Docker.
+# Overrides .env.local's Supabase URL/key without editing .env.local.
+#
+# Run with:
+#   docker compose -f docker-compose.yml -f docker-compose.local-db.yml --profile local-db up --build
+
+services:
+  app:
+    environment:
+      NEXT_PUBLIC_SUPABASE_URL: http://supabase-gateway:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: local-dev-anon-key
+      SUPABASE_SERVICE_ROLE_KEY: local-dev-service-key
+    depends_on:
+      ollama:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      supabase-gateway:
+        condition: service_started

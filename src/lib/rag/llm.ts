@@ -9,6 +9,7 @@ import type {
   TutorAnswer,
 } from '@/types';
 import type { CloudProviderKey, ResolvedApiKeys } from '@/lib/api-keys';
+import { getOllamaBaseUrl, getOllamaChatModel, getOllamaEmbedModel } from '@/lib/env';
 import { getModelMeta } from '@/lib/models';
 import {
   formatStandard,
@@ -148,10 +149,11 @@ function parseJsonSafe(raw: string): Partial<TutorAnswer> | null {
 }
 
 interface CandidateTarget {
-  provider: CloudProviderKey;
+  provider: CloudProviderKey | 'ollama';
   apiModel: string;
   label: string;
   apiKey: string;
+  baseUrl?: string;
 }
 
 function buildProviderCandidates(
@@ -162,6 +164,8 @@ function buildProviderCandidates(
   if (requested === 'local-rag') return { candidates: [] };
 
   const orModel = keys.openrouterModel || 'google/gemini-2.0-flash-001';
+  const ollamaUrl = getOllamaBaseUrl();
+  const ollamaDefault = getOllamaChatModel();
   const all: Record<Exclude<ModelSelectionId, 'auto' | 'local-rag'>, CandidateTarget | null> = {
     'gemini-2.5-flash': keys.gemini
       ? { provider: 'gemini', apiModel: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', apiKey: keys.gemini }
@@ -181,6 +185,15 @@ function buildProviderCandidates(
     'openrouter-auto': keys.openrouter
       ? { provider: 'openrouter', apiModel: orModel, label: `OpenRouter (${orModel.split('/').pop()})`, apiKey: keys.openrouter }
       : null,
+    'ollama-auto': ollamaUrl
+      ? { provider: 'ollama', apiModel: ollamaDefault, label: `Ollama (${ollamaDefault})`, apiKey: '', baseUrl: ollamaUrl }
+      : null,
+    'ollama-llama3.2': ollamaUrl
+      ? { provider: 'ollama', apiModel: 'llama3.2:3b', label: 'Llama 3.2 3B (Ollama)', apiKey: '', baseUrl: ollamaUrl }
+      : null,
+    'ollama-qwen2.5': ollamaUrl
+      ? { provider: 'ollama', apiModel: 'qwen2.5:3b', label: 'Qwen 2.5 3B (Ollama)', apiKey: '', baseUrl: ollamaUrl }
+      : null,
   };
 
   const orderedAuto = [
@@ -188,6 +201,7 @@ function buildProviderCandidates(
     all['gpt-4o-mini'],
     all['claude-sonnet-4-5'],
     all['openrouter-auto'],
+    all['ollama-auto'],
   ].filter((c): c is CandidateTarget => Boolean(c));
 
   if (requested === 'auto') {
@@ -753,6 +767,134 @@ async function callAnthropic(
   return raw ? parseJsonSafe(raw) : null;
 }
 
+async function callOllama(
+  target: CandidateTarget,
+  systemPrompt: string,
+  contextPrompt: string,
+  frames: BinaryMedia[]
+): Promise<Partial<TutorAnswer> | null> {
+  const baseUrl = target.baseUrl || getOllamaBaseUrl();
+  if (!baseUrl) return null;
+  const isVisionModel = /vision|llava|bakllava|moondream|qwen2\.?5-?vl|minicpm-v|gemma3/i.test(
+    target.apiModel
+  );
+  const userMessage: Record<string, unknown> = {
+    role: 'user',
+    content: contextPrompt,
+  };
+  if (isVisionModel && frames.length > 0) {
+    userMessage.images = frames.slice(0, 2).map((f) => f.data);
+  }
+  const res = await fetch(`${baseUrl}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: target.apiModel,
+      stream: false,
+      format: 'json',
+      options: { temperature: 0.2 },
+      messages: [
+        { role: 'system', content: systemPrompt },
+        userMessage,
+      ],
+    }),
+    signal: AbortSignal.timeout(45_000),
+    cache: 'no-store',
+  });
+  if (!res.ok) return null;
+  const json = (await res.json()) as { message?: { content?: string } };
+  const raw = json.message?.content;
+  return raw ? parseJsonSafe(raw) : null;
+}
+
+export interface OllamaStatus {
+  configured: boolean;
+  live: boolean;
+  baseUrl?: string;
+  chatModel: string;
+  embedModel: string;
+  installedModels: string[];
+  chatModelInstalled: boolean;
+  embedModelInstalled: boolean;
+  latencyMs?: number;
+  error?: string;
+}
+
+export async function probeOllama(customBaseUrl?: string): Promise<OllamaStatus> {
+  const baseUrl = (customBaseUrl?.trim() || getOllamaBaseUrl() || '').replace(/\/+$/, '');
+  const chatModel = getOllamaChatModel();
+  const embedModel = getOllamaEmbedModel();
+  if (!baseUrl) {
+    return {
+      configured: false,
+      live: false,
+      chatModel,
+      embedModel,
+      installedModels: [],
+      chatModelInstalled: false,
+      embedModelInstalled: false,
+    };
+  }
+  const started = performance.now();
+  try {
+    const res = await fetch(`${baseUrl}/api/tags`, {
+      signal: AbortSignal.timeout(2500),
+      cache: 'no-store',
+    });
+    const latencyMs = Math.round((performance.now() - started) * 10) / 10;
+    if (!res.ok) {
+      return {
+        configured: true,
+        live: false,
+        baseUrl,
+        chatModel,
+        embedModel,
+        installedModels: [],
+        chatModelInstalled: false,
+        embedModelInstalled: false,
+        latencyMs,
+        error: `HTTP ${res.status}`,
+      };
+    }
+    const json = (await res.json()) as { models?: Array<{ name?: string }> };
+    const installedModels = (json.models ?? [])
+      .map((m) => m.name?.trim() || '')
+      .filter(Boolean);
+    const matchesModel = (want: string) =>
+      installedModels.some(
+        (m) => m === want || m === `${want}:latest` || m.startsWith(`${want.split(':')[0]}:`)
+      );
+    return {
+      configured: true,
+      live: true,
+      baseUrl,
+      chatModel,
+      embedModel,
+      installedModels,
+      chatModelInstalled: matchesModel(chatModel),
+      embedModelInstalled: matchesModel(embedModel),
+      latencyMs,
+    };
+  } catch (err) {
+    const cause =
+      err && typeof err === 'object' && 'cause' in err
+        ? (err as { cause?: { code?: string } }).cause?.code
+        : undefined;
+    return {
+      configured: true,
+      live: false,
+      baseUrl,
+      chatModel,
+      embedModel,
+      installedModels: [],
+      chatModelInstalled: false,
+      embedModelInstalled: false,
+      latencyMs: Math.round((performance.now() - started) * 10) / 10,
+      error: cause || (err instanceof Error ? err.message : 'Unreachable'),
+    };
+  }
+}
+
 export async function generateTutorAnswer(input: {
   question: string;
   mode: AnswerMode;
@@ -811,6 +953,8 @@ export async function generateTutorAnswer(input: {
           { 'HTTP-Referer': 'https://bookspark.vercel.app', 'X-Title': 'Bookspark AI Tutor' },
           false
         );
+      } else if (target.provider === 'ollama') {
+        parsed = await callOllama(target, systemPrompt, contextPrompt, frames);
       }
 
       if (parsed) {

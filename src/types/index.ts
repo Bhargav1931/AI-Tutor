@@ -21,7 +21,7 @@ export type SubjectSlug =
   | 'english'
   | 'computer-science';
 
-export type AIProviderId = 'gemini' | 'openai' | 'anthropic' | 'openrouter' | 'local-rag';
+export type AIProviderId = 'gemini' | 'openai' | 'anthropic' | 'openrouter' | 'ollama' | 'local-rag';
 
 export type ModelSelectionId =
   | 'auto'
@@ -31,6 +31,9 @@ export type ModelSelectionId =
   | 'gpt-4o'
   | 'claude-sonnet-4-5'
   | 'openrouter-auto'
+  | 'ollama-auto'
+  | 'ollama-llama3.2'
+  | 'ollama-qwen2.5'
   | 'local-rag';
 
 export type UserRole = 'student' | 'developer';

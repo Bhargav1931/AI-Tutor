@@ -9,6 +9,7 @@ import type {
   TextbookChunk,
 } from '@/types';
 import { formatStandard } from '@/lib/standards';
+import { getOllamaBaseUrl, getOllamaChatModel } from '@/lib/env';
 import { getSubjectMeta } from '@/lib/subjects';
 import type { RetrievalResult } from '@/lib/rag/retriever';
 import type { ResolvedApiKeys } from '@/lib/api-keys';
@@ -356,13 +357,21 @@ async function tryCloudBoardEnrichment(
   fallback: ConceptBoard
 ): Promise<ConceptBoard> {
   const { keys, preferredModel, topic, standard, retrieval, layoutHint } = params;
-  if (!keys || preferredModel === 'local-rag') return fallback;
+  if (preferredModel === 'local-rag') return fallback;
 
-  const hasGemini = Boolean(keys.gemini);
-  const hasOpenAI = Boolean(keys.openai);
-  const hasAnthropic = Boolean(keys.anthropic);
-  const hasOpenRouter = Boolean(keys.openrouter);
-  if (!hasGemini && !hasOpenAI && !hasAnthropic && !hasOpenRouter) return fallback;
+  const ollamaUrl = getOllamaBaseUrl();
+  const ollamaModel =
+    preferredModel === 'ollama-llama3.2'
+      ? 'llama3.2:3b'
+      : preferredModel === 'ollama-qwen2.5'
+        ? 'qwen2.5:3b'
+        : getOllamaChatModel();
+  const hasGemini = Boolean(keys?.gemini);
+  const hasOpenAI = Boolean(keys?.openai);
+  const hasAnthropic = Boolean(keys?.anthropic);
+  const hasOpenRouter = Boolean(keys?.openrouter);
+  const hasOllama = Boolean(ollamaUrl);
+  if (!hasGemini && !hasOpenAI && !hasAnthropic && !hasOpenRouter && !hasOllama) return fallback;
 
   const passages = retrieval.ranked
     .slice(0, 3)
@@ -399,7 +408,7 @@ ${passages}`;
       label: 'Gemini 2.5 Flash · AI Board',
       run: async () => {
         const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(keys.gemini!)}`,
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(keys!.gemini!)}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -427,7 +436,7 @@ ${passages}`;
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${keys.openai!}`,
+            Authorization: `Bearer ${keys!.openai!}`,
           },
           body: JSON.stringify({
             model: 'gpt-4o-mini',
@@ -454,7 +463,7 @@ ${passages}`;
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'x-api-key': keys.anthropic!,
+            'x-api-key': keys!.anthropic!,
             'anthropic-version': '2023-06-01',
           },
           body: JSON.stringify({
@@ -479,12 +488,12 @@ ${passages}`;
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${keys.openrouter!}`,
+            Authorization: `Bearer ${keys!.openrouter!}`,
             'HTTP-Referer': 'https://bookspark.vercel.app',
             'X-Title': 'Bookspark AI Tutor',
           },
           body: JSON.stringify({
-            model: keys.openrouterModel || 'google/gemini-2.0-flash-001',
+            model: keys!.openrouterModel || 'google/gemini-2.0-flash-001',
             temperature: 0.2,
             messages: [
               { role: 'system', content: systemPrompt },
@@ -498,6 +507,37 @@ ${passages}`;
         return j.choices?.[0]?.message?.content ?? null;
       },
     });
+  }
+  if (hasOllama && ollamaUrl) {
+    const ollamaCandidate = {
+      label: `Ollama (${ollamaModel}) · AI Board`,
+      run: async () => {
+        const res = await fetch(`${ollamaUrl}/api/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: ollamaModel,
+            stream: false,
+            format: 'json',
+            options: { temperature: 0.2 },
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt },
+            ],
+          }),
+          signal: AbortSignal.timeout(35_000),
+          cache: 'no-store',
+        });
+        if (!res.ok) return null;
+        const j = (await res.json()) as { message?: { content?: string } };
+        return j.message?.content ?? null;
+      },
+    };
+    if (preferredModel?.startsWith('ollama-')) {
+      candidates.unshift(ollamaCandidate);
+    } else {
+      candidates.push(ollamaCandidate);
+    }
   }
 
   for (const cand of candidates) {

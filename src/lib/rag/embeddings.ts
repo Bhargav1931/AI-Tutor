@@ -1,6 +1,6 @@
 import { tokenize } from './chunker';
-import { isSupabaseServiceConfigured } from '@/lib/env';
-import { markSupabaseOffline, shouldAttemptSupabase } from '@/lib/supabase-status';
+import { getOllamaBaseUrl, getOllamaEmbedModel, isSupabaseServiceConfigured } from '@/lib/env';
+import { shouldAttemptSupabase } from '@/lib/supabase-status';
 
 export const EMBEDDING_DIM = 384;
 
@@ -123,22 +123,22 @@ async function embedViaSupabaseEdge(inputs: string[]): Promise<number[][] | null
     if (!Array.isArray(data.embeddings) || data.embeddings.length !== inputs.length) return null;
     if (data.embeddings[0]?.length !== EMBEDDING_DIM) return null;
     return data.embeddings;
-  } catch (err) {
-    markSupabaseOffline(err instanceof Error ? err.message : 'Edge embed unreachable');
+  } catch {
+    // Do not poison Supabase Postgres connectivity if only the Edge Function times out
     return null;
   }
 }
 
 async function embedViaOllama(inputs: string[]): Promise<number[][] | null> {
-  const baseUrl = process.env.OLLAMA_BASE_URL?.trim().replace(/\/+$/, '');
+  const baseUrl = getOllamaBaseUrl();
   if (!baseUrl) return null;
-  const model = process.env.OLLAMA_EMBED_MODEL?.trim() || 'all-minilm';
+  const model = getOllamaEmbedModel();
   try {
     const res = await fetch(`${baseUrl}/api/embed`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, input: inputs }),
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(8000),
       cache: 'no-store',
     });
     if (!res.ok) return null;

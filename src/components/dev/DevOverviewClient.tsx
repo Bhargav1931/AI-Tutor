@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { EngineStatus } from '@/types';
 import type { VectorDbStats } from '@/lib/rag/vector-store';
+import type { OllamaStatus } from '@/lib/rag/llm';
 
 interface OverviewResponse {
   database: {
@@ -25,6 +26,10 @@ interface OverviewResponse {
     live: boolean;
     projectRef?: string;
     error?: string;
+    errorKind?: 'network-blocked' | 'timeout' | 'auth' | 'schema' | 'http' | 'unknown';
+    hint?: string;
+    lastCheckedAt?: string;
+    nextRetryAt?: string;
     latencyMs: number;
   };
   counts: {
@@ -39,6 +44,7 @@ interface OverviewResponse {
     textbookChunks: number;
   };
   vectorStats: VectorDbStats;
+  ollama?: OllamaStatus;
   engine: EngineStatus;
   runtime: {
     node: string;
@@ -94,8 +100,11 @@ export function DevOverviewClient() {
     );
   }
 
-  const { database, counts, vectorStats, engine, runtime } = data;
+  const { database, counts, vectorStats, ollama, engine, runtime } = data;
   const maxChunks = Math.max(1, ...vectorStats.byClass.map((c) => c.totalChunks));
+  const cloudKeyCount = engine.providers.filter(
+    (p) => p.id !== 'local-rag' && p.id !== 'ollama' && p.configured
+  ).length;
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
@@ -176,20 +185,46 @@ export function DevOverviewClient() {
           </div>
           <p className="mt-2 truncate text-base font-semibold text-white">{engine.aiLabel}</p>
           <p className="mt-1 font-mono text-[11px] text-slate-500">
-            {engine.providers.filter((p) => p.configured).length} cloud key(s) configured
+            {cloudKeyCount} cloud key(s) ·{' '}
+            {ollama?.live
+              ? `Ollama LIVE (${ollama.installedModels.length} models)`
+              : ollama?.configured
+                ? 'Ollama offline'
+                : 'Ollama off'}
           </p>
         </div>
       </div>
 
       {!database.live && database.configured && (
-        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs leading-relaxed text-amber-200">
-          <strong className="font-semibold">Supabase reachable note:</strong> Project{' '}
-          <code className="font-mono">{database.projectRef}</code> is configured, but this runtime
-          cannot open a direct outbound connection to <code className="font-mono">*.supabase.co</code>{' '}
-          ({database.error || 'network restricted'}). Serving seamlessly from the local mirror (
-          <code className="font-mono">.data/aitutor.json</code> &amp;{' '}
-          <code className="font-mono">.data/vector-store.json</code>). On Vercel or your own
-          machine it connects directly to Supabase <code className="font-mono">pgvector</code>.
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3.5 text-xs leading-relaxed text-amber-200 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="font-semibold text-amber-100">
+              {database.errorKind === 'auth'
+                ? 'Supabase Authentication Error'
+                : database.errorKind === 'schema'
+                  ? 'Supabase Schema Missing'
+                  : database.errorKind === 'network-blocked'
+                    ? 'Supabase Egress Blocked by Sandbox Firewall'
+                    : 'Supabase Unreachable — Local Mirror Active'}
+            </strong>
+            <span className="rounded bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] text-amber-100">
+              {database.error || 'offline'}
+              {database.nextRetryAt ? ' · auto-retry backoff active' : ''}
+            </span>
+          </div>
+          <p>
+            {database.hint ||
+              `Project ${database.projectRef} is configured, but could not be reached (${database.error || 'network error'}). Serving from .data/aitutor.json and .data/vector-store.json until connectivity returns.`}
+          </p>
+          {database.errorKind === 'network-blocked' && (
+            <p className="font-mono text-[11px] text-amber-100/90">
+              Run outside the sandbox with open-source Ollama LLM:{' '}
+              <code className="rounded bg-slate-950/70 px-1.5 py-0.5 text-emerald-300">
+                docker compose up --build
+              </code>{' '}
+              (or see <code className="rounded bg-slate-950/70 px-1.5 py-0.5 text-emerald-300">docker-compose.local-db.yml</code> for offline pgvector Postgres)
+            </p>
+          )}
         </div>
       )}
 
@@ -297,10 +332,19 @@ export function DevOverviewClient() {
                 </dd>
               </div>
               <div className="flex justify-between py-2">
-                <dt className="text-slate-400">Qdrant / Ollama</dt>
+                <dt className="text-slate-400">Ollama (open-source LLM)</dt>
                 <dd className="font-mono text-slate-200">
-                  {vectorStats.qdrantConfigured ? 'Qdrant ON' : 'Qdrant off'} ·{' '}
-                  {vectorStats.ollamaConfigured ? 'Ollama ON' : 'Ollama off'}
+                  {ollama?.live
+                    ? `LIVE · ${ollama.chatModel} (${ollama.latencyMs}ms)`
+                    : ollama?.configured
+                      ? `OFFLINE · ${ollama.baseUrl}`
+                      : 'Not configured (set OLLAMA_BASE_URL)'}
+                </dd>
+              </div>
+              <div className="flex justify-between py-2">
+                <dt className="text-slate-400">Qdrant vector DB</dt>
+                <dd className="font-mono text-slate-200">
+                  {vectorStats.qdrantConfigured ? 'Configured' : 'Off (using pgvector / local)'}
                 </dd>
               </div>
             </dl>

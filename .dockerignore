@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.gitignore
+.data
+.env
+.env.local
+.env.*.local
+scripts/__pycache__
+**/*.pyc
+*.log
+npm-debug.log*
+coverage
+Unselected files
