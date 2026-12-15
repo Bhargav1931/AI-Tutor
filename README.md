@@ -1,91 +1,75 @@
-# Bookspark — Adaptive AI Textbook Tutor (RAG)
+# Bookspark AI Tutor
 
-Bookspark is a full-stack, textbook-grounded RAG (Retrieval-Augmented Generation) learning studio for **Class 1–12** students. Students sign up with their standard, browse textbook material **subject-wise**, **upload textbooks** (PDF, TXT, MD) or **import them directly from a URL** (PDFs, web pages, Markdown), and ask doubts using **text, image, video, or voice** — receiving standard-adapted explanations with clickable page citations in **7 interactive formats**.
+An NCERT/CBSE **Class 1–12 AI Study Companion** built with Next.js 15, grounded hybrid textbook search (BM25 + 384-dim cosine RRF), an interactive Concept Board, YouTube study video recommendations, PDF/URL chapter uploads, and a separate Developer Console (`/dev`).
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FBhargav1931%2FAI-Tutor&project-name=bookspark-ai-tutor&env=SESSION_SECRET&envDescription=Generate%20a%20random%2032%2B%20char%20secret%20for%20signing%20student%20sessions.&envLink=https%3A%2F%2Fgithub.com%2FBhargav1931%2FAI-Tutor%2Fblob%2Fmain%2F.env.example)
+**Zero-friction setup:** No manual SQL migrations, no multi-key API juggling, no Edge Functions, and no required API keys or Docker to get started.
 
-## Features
+---
 
-- **Student Accounts & Standard-Aware Auth** — Dedicated `/login` and `/signup` pages capturing **Class 1–12**, board/curriculum, default answer style, and default AI model. Secure `scrypt` password hashing + `HS256` JWT sessions (`HttpOnly`, `SameSite=None; Secure; Partitioned` over HTTPS) with an automatic strict-iframe fallback (`sessionStorage` Bearer token) so login reliably opens `/dashboard` inside embedded preview iframes, standalone browsers, and Vercel.
-  - Auto-seeded demo accounts (password: `study123`):
-    - `kabir@bookspark.edu` — Class 4 (Primary · Story mode)
-    - `aarav@bookspark.edu` — Class 8 (Middle · Balanced)
-    - `ananya@bookspark.edu` — Class 10 (High · Board prep)
-- **Subject-Wise Textbook Catalog (Class 1–12)** — 52 curated textbook chapters across Science, Physics, Chemistry, Biology, Mathematics, English, Social Science, and Computer Science, with a clean editorial reader, section bookmarks, mark-as-read tracking, and cross-standard revision switching.
-- **Upload or Import Textbooks from URL** (`/library`) — Add chapters via:
-  1. **File Upload** — `.pdf` (parsed page-by-page via `unpdf`), `.txt`, or `.md` with drag-and-drop.
-  2. **Import from URL** — Paste any public PDF, webpage (HTML), Markdown, or plain-text link (`POST /api/textbooks/import-url` with SSRF/private-IP validation, redirect re-checking, and 14 MB cap).
-  3. **Paste Notes** — Paste class notes directly.
-- **Multimodal Prompting & Multi-Model AI** (`/tutor` & `/profile#models`) — Ask doubts with **text, image** (drag/drop, paste, camera snapshot, or bundled sample diagrams), **video** (upload/record with automatic 3-keyframe extraction), and **voice** (microphone recording with live waveform, Web Speech dictation, and audio upload).
-  - **Two-stage multimodal RAG**: transcribes un-transcribed voice clips (Gemini native audio or **OpenAI Whisper**) and runs a quick vision OCR/topic pass on uncaptioned images/video *before* retrieval so the right textbook chapter is fetched automatically.
-  - **Supported providers & model selector**:
-    - **Auto** (best connected provider)
-    - **Google Gemini** (`gemini-2.5-flash`, `gemini-2.5-pro` — native text, image, video & audio)
-    - **OpenAI** (`gpt-4o-mini`, `gpt-4o` — vision, keyframes + Whisper voice)
-    - **Anthropic Claude** (`claude-sonnet-4-5` — vision & keyframes)
-    - **OpenRouter** (multi-model gateway via `OPENROUTER_MODEL`)
-    - **Local Textbook RAG** (always-available offline hybrid BM25 + TF-IDF engine, zero API key required)
-  - Configure keys either via environment variables (`.env.local` / Vercel) or directly in **Profile → AI Models & Keys** (stored in an AES-256-GCM encrypted `HttpOnly` cookie, with a live **Test** button).
-- **7 Interactive Answer Formats** — **Explain Clearly**, **Story Mode**, **Step-by-Step**, **Visual Diagram** (SVG), **Flashcards**, **Quick Quiz**, and **Real-Life & Analogy**, plus browser **read-aloud (TTS)**, inline **click-to-inspect textbook citations**, and instant **re-explanation switching**.
-- **Saved Notes & Revision Deck** (`/notes`) — Bookmark any tutor answer or flashcard deck.
+## Easiest Ways to Build & Deploy
 
-## Local Development
+### 1. Run Locally (0 config, ~30 seconds)
+Requires only [Node.js 20+](https://nodejs.org/). No database, no Docker, and no `.env.local` needed:
 
 ```bash
+git clone https://github.com/Bhargav1931/AI-Tutor.git
+cd AI-Tutor
 npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open **http://localhost:3000** (or **http://localhost:3000/dev/login** for the Developer Console).
+Data is saved automatically in `.data/aitutor.json` and `.data/vector-store.json`.
 
-Copy `.env.example` to `.env.local` to add optional AI provider keys or Supabase credentials. All core features work out of the box with **zero** environment variables.
+### 2. Deploy on Vercel (1 click, no terminal)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/Bhargav1931/AI-Tutor)
 
-## Deploying to Vercel
+1. Import `Bhargav1931/AI-Tutor` in [vercel.com/new](https://vercel.com/new) and click **Deploy** (works immediately in Demo Mode!).
+2. **For permanent database storage (1 click, zero SQL):**
+   - In your Vercel project, go to **Storage → Create Database → Neon (Serverless Postgres) → Connect**.
+   - Click **Redeploy**.
+   - On the very first request, Bookspark **automatically creates every table** and seeds the demo accounts, 52 curated study chapters, 129 NCERT catalog books, and 102 search chunks.
+   *(Already have `POSTGRES_URL` / `DATABASE_URL` from Neon, Render, Railway, or Supabase Postgres? It is detected and auto-migrated automatically — no SQL Editor needed.)*
+3. **Optional — upgrade from Built-in Textbook AI to a free LLM (1 key):**
+   - Add **`GROQ_API_KEY`** (free ultra-fast open-source **Llama 3.3 70B** from [console.groq.com/keys](https://console.groq.com/keys)) **or** **`GEMINI_API_KEY`** (free multimodal text/image/video/audio from [aistudio.google.com/apikey](https://aistudio.google.com/apikey)) in Vercel **Settings → Environment Variables** (or paste it inside `/dev/models`).
 
-1. Import `Bhargav1931/AI-Tutor` on [vercel.com/new](https://vercel.com/new) (or use the button above).
-2. Add environment variable `SESSION_SECRET` (any random 32+ character string).
-3. Optionally add any of `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `OPENROUTER_API_KEY` for cloud multimodal AI.
-4. For **permanent cross-instance storage** on Vercel, create a Supabase project, run `supabase/migrations/001_init.sql` in its SQL Editor, and set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`. (Without Supabase, Bookspark automatically runs on Vercel's `/tmp` store with signed JWT session rehydration across cold starts.)
+### 3. Deploy on Render (1-click Blueprint with Postgres included)
+1. Go to [dashboard.render.com/blueprints](https://dashboard.render.com/blueprints) → **New Blueprint Instance** → select `Bhargav1931/AI-Tutor`.
+2. Render reads `render.yaml`, provisions a free **PostgreSQL** database + **Next.js** web service, wires `DATABASE_URL` automatically, and generates `SESSION_SECRET` for you.
 
-## Docker & Free Open-Source LLM (Ollama)
-
-Run the full containerized stack (Bookspark Next.js app + **Ollama** with `llama3.2:3b` and `all-minilm` 384-dim embeddings — **no paid API keys required**):
-
+### 4. Run with Docker (App + Auto-Migrating PostgreSQL)
 ```bash
-# Uses your .env.local Supabase credentials directly (no sandbox firewall) + local Ollama LLM
 docker compose up --build
 ```
+Starts `app` (`http://localhost:3000`) and `db` (`postgres:17-alpine`) with zero `.env.local` required.
+*(Optional: add `--profile ollama` only if you want a local Ollama container and set `OLLAMA_BASE_URL=http://ollama:11434` inside `/dev/models`.)*
 
-Open [http://localhost:3000](http://localhost:3000) (student app) or [http://localhost:3000/dev/login](http://localhost:3000/dev/login) (developer console, default `dev@bookspark.edu` / `dev12345` — override via `DEVELOPER_DEFAULT_PASSWORD` in production).
+---
 
-### 100% Offline Local PostgreSQL + pgvector
+## Demo Accounts (auto-seeded)
+| Role | Email | Password | Class |
+|---|---|---|---|
+| Developer | `dev@bookspark.edu` | `dev12345` *(or `DEVELOPER_DEFAULT_PASSWORD`)* | — (`/dev/login`) |
+| Student | `kabir@bookspark.edu` | `study123` | Class 4 |
+| Student | `aarav@bookspark.edu` | `study123` | Class 8 |
+| Student | `ananya@bookspark.edu` | `study123` | Class 10 |
 
-If you want to run without Supabase Cloud at all (leaves `.env.local` untouched):
+---
 
+## Simple Stack
+- **Framework:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS
+- **Database:** Standard PostgreSQL via `pg` (single `DATABASE_URL` / `POSTGRES_URL`, **auto-migrating** on boot) — zero-config `.data/aitutor.json` fallback when unset
+- **Search / RAG:** Built-in hybrid BM25 + 384-dim `Float32Array` cosine search (Reciprocal Rank Fusion) — no Edge Functions, no `pgvector` extension, no external vector DB required
+- **AI Engine:** Built-in zero-key Textbook Engine by default; optional **Groq (free Llama 3.3 70B)**, **Google Gemini**, **OpenAI**, **Anthropic**, **OpenRouter**, or local **Ollama**
+- **Auth:** `scrypt` password hashing + `HS256` JWT session cookies (`jose`) + `AES-256-GCM` encrypted dev API-key cookie
+
+## Scripts
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.local-db.yml --profile local-db up --build
-```
-
-This starts `pgvector/pgvector:pg17` (auto-applying `001_init.sql` and `002_ncert_vector_db.sql`), PostgREST, and a local-only `/rest/v1` gateway on `127.0.0.1:54321`. Add `--profile qdrant` to also spin up Qdrant.
-
-### Switching the Open-Source LLM & Re-embedding Vectors
-
-- Set `OLLAMA_CHAT_MODEL=qwen2.5:3b` (or `llama3.2:3b`, `gemma2:2b`, etc.) before `docker compose up --build`.
-- After Ollama finishes pulling `all-minilm`, open `/dev/vectors` and click **Rebuild Curated Vectors** to re-embed the built-in chapters with Ollama's neural vectors, or run `scripts/ingest-ncert.py` to ingest official NCERT Class 1–12 PDFs:
-  ```bash
-  pip install -r scripts/requirements-ingest.txt
-  python3 scripts/ingest-ncert.py --classes 1-12 --embedder ollama --vector-db supabase --reembed-curated --resume
-  ```
-
-## Why does Supabase show "Offline Fallback" inside sandbox previews?
-
-Hosted sandbox previews restrict outbound HTTPS to package registries and GitHub only, so `*.supabase.co` returns `ECONNRESET`. Bookspark automatically mirrors reads/writes to `.data/aitutor.json` and `.data/vector-store.json` inside the sandbox. Running via `docker compose up --build`, locally with `npm run dev`, or deploying to Vercel connects directly to your live Supabase Postgres & `pgvector` database.
-
-## Verification
-
-```bash
-npm run test:rag
-npm run typecheck
-npm run lint
-npm run build
+npm run dev           # Start local dev server (0.0.0.0:3000)
+npm run build         # Production build
+npm run start         # Start production server
+npm run typecheck     # TypeScript check
+npm run lint          # ESLint check
+npm run test:rag      # Verify hybrid RAG pipeline (6 checks)
+npm run seed:vectors  # Rebuild .data/vector-store.json (and sync Postgres if DATABASE_URL is set)
 ```

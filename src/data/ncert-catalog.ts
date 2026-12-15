@@ -72,7 +72,7 @@ function book(
  *
  * Run `python3 scripts/ingest-ncert.py --classes 1-12` locally to fetch the
  * official PDFs for personal/educational use, extract text, compute free
- * open-source 384-dim embeddings, and store them in Supabase pgvector / Qdrant.
+ * open-source 384-dim embeddings, and store them in PostgreSQL (or local `.data/`).
  */
 export const NCERT_CATALOG: NcertBookEntry[] = [
   // ==================== CLASS 1 (NCF-FS) ====================

@@ -186,7 +186,7 @@ export function installAuthFetchPatch(): void {
       headers.set('authorization', `Bearer ${token}`);
     }
 
-    for (const p of ['gemini', 'openai', 'anthropic', 'openrouter']) {
+    for (const p of ['groq', 'gemini', 'openai', 'anthropic', 'openrouter']) {
       const k = getSessionHeaderKey(p);
       if (k && !headers.has(`x-bs-key-${p}`)) {
         headers.set(`x-bs-key-${p}`, k);

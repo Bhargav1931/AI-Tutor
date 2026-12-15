@@ -28,29 +28,24 @@ interface VectorsPayload {
 
 const CLI_SNIPPETS = [
   {
+    id: 'rebuild',
+    label: '1. Rebuild local 384-dim curated index (zero Python or API keys needed)',
+    cmd: 'npm run seed:vectors',
+  },
+  {
     id: 'install',
-    label: '1. Install free open-source Python tools (CPU-only, no API key)',
+    label: '2. (Optional) Install Python tools for bulk official NCERT PDF ingestion',
     cmd: 'pip install -r scripts/requirements-ingest.txt',
   },
   {
-    id: 'all',
-    label: '2. Ingest ALL Class 1–12 English NCERT PDFs into Supabase pgvector (gte-small 384-dim)',
-    cmd: 'python3 scripts/ingest-ncert.py --classes 1-12 --embedder gte-small --vector-db supabase --reembed-curated --resume',
-  },
-  {
-    id: 'single',
-    label: 'Ingest a single class or book (e.g. Class 10 Science jesc1)',
-    cmd: 'python3 scripts/ingest-ncert.py --classes 10 --book jesc1 --embedder gte-small --vector-db supabase',
+    id: 'local',
+    label: '3. (Optional) Ingest NCERT PDFs into local .data/vector-store.json (hash-384)',
+    cmd: 'python3 scripts/ingest-ncert.py --classes 10 --book jesc1 --embedder hash384 --vector-db local',
   },
   {
     id: 'local-dir',
     label: 'Ingest from your own already-downloaded PDFs folder',
-    cmd: 'python3 scripts/ingest-ncert.py --classes 1-12 --from-dir ./my-ncert-pdfs --embedder gte-small --vector-db supabase',
-  },
-  {
-    id: 'qdrant',
-    label: 'Fully offline self-hosted stack (Qdrant + Ollama all-minilm)',
-    cmd: 'docker compose -f docker-compose.vector.yml up -d && docker exec bookspark-ollama ollama pull all-minilm && python3 scripts/ingest-ncert.py --classes 1-12 --embedder ollama --vector-db qdrant',
+    cmd: 'python3 scripts/ingest-ncert.py --classes 1-12 --from-dir ./my-ncert-pdfs --embedder hash384 --vector-db local',
   },
 ];
 
@@ -95,8 +90,8 @@ export function DevVectorsClient() {
       const json = (await res.json()) as {
         chunks?: number;
         model?: string;
-        supabaseSynced?: boolean;
-        supabaseError?: string;
+        postgresSynced?: boolean;
+        postgresError?: string;
         latencyMs?: number;
         stats?: VectorDbStats;
       };
@@ -106,9 +101,9 @@ export function DevVectorsClient() {
         }
         setSyncMsg(
           `Rebuilt ${json.chunks} curated vectors (${json.model}) in ${json.latencyMs}ms · ` +
-            (json.supabaseSynced
-              ? 'Synced to Supabase pgvector.'
-              : json.supabaseError || 'Saved to local .data/vector-store.json.')
+            (json.postgresSynced
+              ? 'Synced to PostgreSQL.'
+              : 'Saved to local .data/vector-store.json.')
         );
       }
     } finally {
@@ -174,7 +169,7 @@ export function DevVectorsClient() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="font-mono text-xs uppercase tracking-wider text-emerald-400">
-            pgvector 0.8 · HNSW Cosine · 384-dim
+            Built-in Hybrid Search · BM25 + 384-dim Cosine RRF
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">
             NCERT Class 1–12 Vector Database
@@ -230,8 +225,7 @@ export function DevVectorsClient() {
             redistributed in a public repository. This repo stores only the 129-book metadata
             catalog, 52 original curated study chapters (102 embedded chunks live in{' '}
             <code className="font-mono">textbook_chunks</code>), and the free open-source CLI below
-            to fetch, parse, embed, and upsert all Class 1–12 official PDFs directly into your
-            Supabase <code className="font-mono">pgvector</code> database (or local Qdrant).
+            to fetch, parse, and embed Class 1–12 official PDFs directly into your local index.
           </p>
         </div>
       </div>

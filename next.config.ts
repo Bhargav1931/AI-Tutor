@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
-  serverExternalPackages: ['unpdf'],
+  serverExternalPackages: ['unpdf', 'pg'],
   experimental: {
     optimizePackageImports: ['lucide-react'],
   },

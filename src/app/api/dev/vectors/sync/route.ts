@@ -8,9 +8,7 @@ export const dynamic = 'force-dynamic';
 
 const schema = z.object({
   rebuild: z.boolean().optional(),
-  preferredModel: z
-    .enum(['supabase/gte-small', 'ollama/all-minilm', 'local/hash-384'])
-    .optional(),
+  preferredModel: z.enum(['local/hash-384', 'ollama/all-minilm']).optional(),
 });
 
 export async function POST(req: Request) {

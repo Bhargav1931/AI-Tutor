@@ -369,6 +369,7 @@ async function tryCloudBoardEnrichment(
   const hasGemini = Boolean(keys?.gemini);
   const hasOpenAI = Boolean(keys?.openai);
   const hasAnthropic = Boolean(keys?.anthropic);
+  const hasGroq = Boolean(keys?.groq);
   const hasOpenRouter = Boolean(keys?.openrouter);
   const hasOllama = Boolean(ollamaUrl);
   if (!hasGemini && !hasOpenAI && !hasAnthropic && !hasOpenRouter && !hasOllama) return fallback;
@@ -508,6 +509,38 @@ ${passages}`;
       },
     });
   }
+  if (hasGroq) {
+    const groqModel =
+      preferredModel === 'groq-llama-3.1-8b' ? 'llama-3.1-8b-instant' : 'llama-3.3-70b-versatile';
+    candidates.push({
+      label: `Groq (${groqModel}) · AI Board`,
+      run: async () => {
+        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${keys!.groq!}`,
+          },
+          body: JSON.stringify({
+            model: groqModel,
+            temperature: 0.35,
+            response_format: { type: 'json_object' },
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt },
+            ],
+          }),
+          signal: AbortSignal.timeout(18_000),
+        });
+        if (!res.ok) return null;
+        const json = (await res.json()) as {
+          choices?: Array<{ message?: { content?: string } }>;
+        };
+        return json.choices?.[0]?.message?.content ?? null;
+      },
+    });
+  }
+
   if (hasOllama && ollamaUrl) {
     const ollamaCandidate = {
       label: `Ollama (${ollamaModel}) · AI Board`,

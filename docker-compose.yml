@@ -1,18 +1,27 @@
-# Bookspark AI Tutor — Full Open-Source Docker Stack
+# Simple 2-container stack: Bookspark Next.js app + auto-migrating PostgreSQL 17.
+# No .env.local, no Supabase keys, and no manual SQL scripts required!
 #
-# 1. Connect to live Supabase Cloud (from .env.local) + local open-source Ollama LLM:
-#      docker compose up --build
-#
-# 2. Fully offline with local PostgreSQL 17 + pgvector + Ollama (no Supabase Cloud needed):
-#      docker compose -f docker-compose.yml -f docker-compose.local-db.yml --profile local-db up --build
-#
-# 3. Also start optional Qdrant vector DB:
-#      docker compose --profile qdrant up --build
-#
-# To change the open-source LLM pulled on first start, set OLLAMA_CHAT_MODEL
-# (e.g. `llama3.2:3b`, `qwen2.5:3b`, `gemma2:2b`, `mistral`).
+#   Start:               docker compose up --build
+#   With local Ollama:   docker compose --profile ollama up --build
+#   Stop:                docker compose down
 
 services:
+  db:
+    image: postgres:17-alpine
+    container_name: bookspark-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bookspark
+      POSTGRES_PASSWORD: bookspark_local_password
+      POSTGRES_DB: bookspark
+    volumes:
+      - bookspark_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bookspark -d bookspark"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
   app:
     build:
       context: .
@@ -21,6 +30,9 @@ services:
     restart: unless-stopped
     ports:
       - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
     env_file:
       - path: .env.local
         required: false
@@ -28,62 +40,40 @@ services:
       NODE_ENV: production
       HOSTNAME: 0.0.0.0
       PORT: 3000
-      # Always route inside Docker to the sibling `ollama` container (overrides 127.0.0.1 in .env.local).
-      # OLLAMA_CHAT_MODEL, OLLAMA_EMBED_MODEL, EMBEDDING_PROVIDER, and SUPABASE_* come from .env.local.
-      OLLAMA_BASE_URL: http://ollama:11434
+      DATABASE_URL: postgresql://bookspark:bookspark_local_password@db:5432/bookspark
     volumes:
       - bookspark_data:/app/.data
-    depends_on:
-      ollama:
-        condition: service_healthy
     healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
-        ]
-      interval: 20s
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 15s
       timeout: 5s
-      retries: 3
+      retries: 5
       start_period: 15s
 
+  # Optional: only started when running `docker compose --profile ollama up --build`
   ollama:
     image: ollama/ollama:latest
     container_name: bookspark-ollama
+    profiles: ["ollama"]
     restart: unless-stopped
     ports:
       - "127.0.0.1:11434:11434"
     volumes:
-      - ollama_models:/root/.ollama
+      - bookspark_ollama:/root/.ollama
     healthcheck:
-      test: ["CMD", "ollama", "list"]
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
       interval: 10s
       timeout: 5s
-      retries: 10
-      start_period: 10s
-    # Uncomment for NVIDIA GPU acceleration:
-    # deploy:
-    #   resources:
-    #     reservations:
-    #       devices:
-    #         - driver: nvidia
-    #           count: all
-    #           capabilities: [gpu]
+      retries: 18
 
-  # One-shot initializer: pulls the configured open-source chat LLM + 384-dim
-  # embedding model into the persistent `ollama_models` volume if missing.
   ollama-init:
     image: ollama/ollama:latest
     container_name: bookspark-ollama-init
+    profiles: ["ollama"]
     restart: "no"
     depends_on:
       ollama:
         condition: service_healthy
-    env_file:
-      - path: .env.local
-        required: false
     environment:
       OLLAMA_HOST: http://ollama:11434
     entrypoint: ["/bin/sh", "-c"]
@@ -94,75 +84,13 @@ services:
           if ollama list | awk 'NR>1{print $$1}' | grep -Eq "^$${m}(:latest)?$$"; then
             echo "Model already cached: $$m";
           else
-            echo "Pulling open-source model: $$m ...";
+            echo "Pulling model: $$m ...";
             ollama pull "$$m";
           fi;
         done;
-        echo "Ollama models ready."
-
-  # --- Optional profile: local-db (100% offline Postgres 17 + pgvector) ---
-  postgres:
-    image: pgvector/pgvector:pg17
-    container_name: bookspark-postgres
-    profiles: ["local-db"]
-    restart: unless-stopped
-    environment:
-      # Local-only dev DB bound to 127.0.0.1; matches `authenticator` password in docker/init-local-supabase.sql
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: postgres
-    ports:
-      - "127.0.0.1:5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./docker/init-local-supabase.sql:/docker-entrypoint-initdb.d/00_init_supabase.sql:ro
-      - ./supabase/migrations/001_init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
-      - ./supabase/migrations/002_ncert_vector_db.sql:/docker-entrypoint-initdb.d/02_ncert_vector_db.sql:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
-  postgrest:
-    image: postgrest/postgrest:v12.2.3
-    container_name: bookspark-postgrest
-    profiles: ["local-db"]
-    restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      PGRST_DB_URI: postgres://authenticator:postgres@postgres:5432/postgres
-      PGRST_DB_SCHEMAS: public
-      PGRST_DB_ANON_ROLE: service_role
-
-  supabase-gateway:
-    image: nginx:alpine
-    container_name: bookspark-supabase-gateway
-    profiles: ["local-db"]
-    restart: unless-stopped
-    depends_on:
-      - postgrest
-    ports:
-      - "127.0.0.1:54321:54321"
-    volumes:
-      - ./docker/nginx-rest.conf:/etc/nginx/conf.d/default.conf:ro
-
-  # --- Optional profile: qdrant (standalone open-source vector DB) ---
-  qdrant:
-    image: qdrant/qdrant:latest
-    container_name: bookspark-qdrant
-    profiles: ["qdrant"]
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:6333:6333"
-      - "127.0.0.1:6334:6334"
-    volumes:
-      - qdrant_storage:/qdrant/storage
+        echo "Ollama ready."
 
 volumes:
+  bookspark_pgdata:
   bookspark_data:
-  ollama_models:
-  pgdata:
-  qdrant_storage:
+  bookspark_ollama:
