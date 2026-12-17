@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Cpu,
+  ExternalLink,
   KeyRound,
   Loader2,
   Save,
@@ -27,32 +28,44 @@ type CloudProvider = Exclude<AIProviderId, 'local-rag' | 'ollama'>;
 
 const PROVIDER_META: Record<
   CloudProvider,
-  { name: string; placeholder: string; hint: string }
+  { name: string; placeholder: string; hint: string; docsUrl: string; envVar: string; badge?: string }
 > = {
   groq: {
     name: 'Groq (Free Open-Source Llama)',
     placeholder: 'gsk_…',
-    hint: 'Easiest way to run Llama 3.3 70B on Vercel — get a free key at console.groq.com/keys (no Docker/Ollama needed).',
+    hint: 'Easiest way to run Llama 3.3 70B on Vercel — ultra-fast free tier, no Docker or Ollama needed.',
+    docsUrl: 'https://console.groq.com/keys',
+    envVar: 'GROQ_API_KEY',
+    badge: 'Recommended · Free',
   },
   gemini: {
     name: 'Google Gemini',
     placeholder: 'AIzaSy…',
-    hint: 'Free tier with native image, video & audio vision — get a key at aistudio.google.com/apikey.',
+    hint: 'Free tier with native photo, video, and voice support.',
+    docsUrl: 'https://aistudio.google.com/apikey',
+    envVar: 'GEMINI_API_KEY',
+    badge: 'Free · Multimodal',
   },
   openai: {
     name: 'OpenAI',
     placeholder: 'sk-proj-…',
     hint: 'Works with GPT-4o mini, GPT-4o, and Whisper audio.',
+    docsUrl: 'https://platform.openai.com/api-keys',
+    envVar: 'OPENAI_API_KEY',
   },
   anthropic: {
     name: 'Anthropic Claude',
     placeholder: 'sk-ant-…',
     hint: 'Works with Claude Sonnet 4.5 and image vision.',
+    docsUrl: 'https://console.anthropic.com/settings/keys',
+    envVar: 'ANTHROPIC_API_KEY',
   },
   openrouter: {
     name: 'OpenRouter',
     placeholder: 'sk-or-v1-…',
     hint: 'Single key for Gemini, Llama, DeepSeek, Qwen, and Claude.',
+    docsUrl: 'https://openrouter.ai/keys',
+    envVar: 'OPENROUTER_API_KEY',
   },
 };
 
@@ -325,12 +338,12 @@ export function DevModelsClient() {
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-white">
-              Ollama — Free Open-Source LLM (No API Key)
+              Optional: Ollama (Local Laptop / Docker Only)
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Runs open-weights models (Llama 3.2 3B, Qwen 2.5 3B) plus{' '}
-              <code className="font-mono">all-minilm</code> 384-dim embeddings locally via Docker.
-              Used automatically in <strong>Auto</strong> mode when no cloud API key is set.
+              <strong>Not needed on Vercel or Render</strong> — use free <strong>Groq</strong> or{' '}
+              <strong>Gemini</strong> below for cloud deploys. Only set this if you run Ollama on
+              your own computer or Docker (<code className="font-mono">--profile ollama</code>).
             </p>
           </div>
           <span
@@ -338,12 +351,10 @@ export function DevModelsClient() {
               'rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold',
               ollama?.live
                 ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
-                : ollama?.configured
-                  ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30'
-                  : 'bg-slate-800 text-slate-400'
+                : 'bg-slate-800 text-slate-400'
             )}
           >
-            {ollama?.live ? 'ONLINE' : ollama?.configured ? 'OFFLINE' : 'NOT SET'}
+            {ollama?.live ? 'ONLINE' : 'OPTIONAL'}
           </span>
         </div>
 
@@ -463,8 +474,26 @@ export function DevModelsClient() {
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold text-white">{meta.name}</h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-white">{meta.name}</h3>
+                    {meta.badge && (
+                      <span className="rounded-full bg-sky-500/15 px-2 py-0.5 font-mono text-[10px] text-sky-300">
+                        {meta.badge}
+                      </span>
+                    )}
+                  </div>
                   <p className="mt-0.5 text-[11px] text-slate-400">{meta.hint}</p>
+                  <div className="mt-1 flex items-center gap-3 text-[11px]">
+                    <code className="font-mono text-slate-500">{meta.envVar}</code>
+                    <a
+                      href={meta.docsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-emerald-400 hover:text-emerald-300"
+                    >
+                      Get key <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
                 </div>
                 <span
                   className={cn(

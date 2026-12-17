@@ -4,6 +4,9 @@ An NCERT/CBSE **Class 1–12 AI Study Companion** built with Next.js 15, grounde
 
 **Zero-friction setup:** No manual SQL migrations, no multi-key API juggling, no Edge Functions, and no required API keys or Docker to get started.
 
+- **Step-by-step connection guide:** [SETUP-GUIDE.md](./SETUP-GUIDE.md)
+- **Fillable API keys text template:** [API-KEYS-TEMPLATE.txt](./API-KEYS-TEMPLATE.txt) (or [`.env.example`](./.env.example))
+
 ---
 
 ## Easiest Ways to Build & Deploy
