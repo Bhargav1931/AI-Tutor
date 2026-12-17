@@ -108,6 +108,47 @@
   animation: bs-sketch-in 0.42s ease-out both;
 }
 
+@keyframes bs-halo-pulse {
+  0%,
+  100% {
+    stroke-opacity: 0.78;
+  }
+  50% {
+    stroke-opacity: 0.25;
+  }
+}
+
+@keyframes bs-dash-flow {
+  from {
+    stroke-dashoffset: 28;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.bs-active-halo {
+  animation: bs-halo-pulse 1.9s ease-in-out infinite;
+}
+
+.bs-arrow-flow {
+  stroke-dasharray: 8 6;
+  animation: bs-dash-flow 1.4s linear infinite;
+}
+
+.bs-board-item {
+  transition: opacity 220ms ease, filter 220ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bs-pop-in,
+  .bs-sketch-in,
+  .bs-active-halo,
+  .bs-arrow-flow {
+    animation: none;
+  }
+}
+
 /* Subtle architectural grid for auth panel */
 .bg-scholar-grid {
   background-image:

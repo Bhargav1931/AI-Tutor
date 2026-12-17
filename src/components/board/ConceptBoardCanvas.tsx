@@ -283,7 +283,15 @@ export const BOARD_THEMES: Record<BoardTheme, ThemePalette> = {
   },
 };
 
+export type DrawTool = 'pen' | 'highlighter' | 'eraser';
+export type StrokeSize = 'sm' | 'md' | 'lg';
+
+const PEN_WIDTHS: Record<StrokeSize, number> = { sm: 2.2, md: 3.8, lg: 6.8 };
+const HIGHLIGHT_WIDTHS: Record<StrokeSize, number> = { sm: 12, md: 18, lg: 26 };
+const ERASER_WIDTHS: Record<StrokeSize, number> = { sm: 14, md: 24, lg: 38 };
+
 export interface StrokeRecord {
+  tool: DrawTool;
   color: string;
   width: number;
   points: Array<[number, number]>;
@@ -291,7 +299,9 @@ export interface StrokeRecord {
 
 export interface ConceptBoardCanvasHandle {
   undoStroke: () => void;
+  redoStroke: () => void;
   clearStrokes: () => void;
+  resetPan: () => void;
   exportPng: (filename: string) => Promise<void>;
 }
 
@@ -302,13 +312,61 @@ interface ConceptBoardCanvasProps {
   selectedId: string | null;
   onSelectNode: (node: BoardNodeElement | null) => void;
   drawMode: boolean;
+  drawTool?: DrawTool;
+  strokeSize?: StrokeSize;
   inkColor: string;
+  recallMode?: boolean;
+  revealedIds?: Set<string>;
+  onToggleReveal?: (id: string) => void;
+  zoom?: number;
+  spotlight?: boolean;
   onStrokeCountChange?: (count: number) => void;
+  onHistoryChange?: (info: { canUndo: boolean; canRedo: boolean; count: number }) => void;
 }
 
 const FONT_SERIF = "'Fraunces', Georgia, serif";
 const FONT_SANS = "'Plus Jakarta Sans', system-ui, sans-serif";
 const FONT_MONO = "'JetBrains Mono', ui-monospace, monospace";
+
+function paintStroke(ctx: CanvasRenderingContext2D, s: StrokeRecord) {
+  if (s.points.length === 0) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = s.width;
+  if (s.tool === 'eraser') {
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.strokeStyle = 'rgba(0,0,0,1)';
+    ctx.globalAlpha = 1;
+  } else if (s.tool === 'highlighter') {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = s.color;
+    ctx.globalAlpha = 0.34;
+  } else {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = s.color;
+    ctx.globalAlpha = 0.96;
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(s.points[0][0], s.points[0][1]);
+  if (s.points.length === 1) {
+    ctx.lineTo(s.points[0][0] + 0.3, s.points[0][1] + 0.3);
+  } else if (s.points.length === 2) {
+    ctx.lineTo(s.points[1][0], s.points[1][1]);
+  } else {
+    // Quadratic midpoint smoothing for natural chalk/marker curves
+    for (let i = 1; i < s.points.length - 1; i++) {
+      const mx = (s.points[i][0] + s.points[i + 1][0]) / 2;
+      const my = (s.points[i][1] + s.points[i + 1][1]) / 2;
+      ctx.quadraticCurveTo(s.points[i][0], s.points[i][1], mx, my);
+    }
+    const last = s.points[s.points.length - 1];
+    ctx.lineTo(last[0], last[1]);
+  }
+  ctx.stroke();
+  ctx.restore();
+}
 
 export const ConceptBoardCanvas = React.forwardRef<
   ConceptBoardCanvasHandle,
@@ -321,53 +379,94 @@ export const ConceptBoardCanvas = React.forwardRef<
     selectedId,
     onSelectNode,
     drawMode,
+    drawTool = 'pen',
+    strokeSize = 'md',
     inkColor,
+    recallMode = false,
+    revealedIds,
+    onToggleReveal,
+    zoom = 1,
+    spotlight = true,
     onStrokeCountChange,
+    onHistoryChange,
   },
   ref
 ) {
   const palette = BOARD_THEMES[theme];
   const svgRef = useRef<SVGSVGElement | null>(null);
   const drawCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [strokes, setStrokes] = useState<StrokeRecord[]>([]);
+  const [history, setHistory] = useState<{ strokes: StrokeRecord[]; redo: StrokeRecord[] }>({
+    strokes: [],
+    redo: [],
+  });
+  const strokes = history.strokes;
+  const redoStack = history.redo;
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [panning, setPanning] = useState(false);
+  const panStartRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
   const activeStrokeRef = useRef<StrokeRecord | null>(null);
 
-  // Reset freehand sketches whenever a brand-new board is sketched
+  // Reset freehand sketches & pan whenever a brand-new board is sketched
   useEffect(() => {
-    setStrokes([]);
+    setHistory({ strokes: [], redo: [] });
+    setPan({ x: 0, y: 0 });
+    setHoveredId(null);
   }, [board.id]);
+
+  // Reset pan smoothly when zoomed back to fit
+  useEffect(() => {
+    if (zoom <= 1) setPan({ x: 0, y: 0 });
+  }, [zoom]);
 
   useEffect(() => {
     onStrokeCountChange?.(strokes.length);
-  }, [strokes.length, onStrokeCountChange]);
+    onHistoryChange?.({
+      canUndo: strokes.length > 0,
+      canRedo: redoStack.length > 0,
+      count: strokes.length,
+    });
+  }, [strokes.length, redoStack.length, onStrokeCountChange, onHistoryChange]);
+
+  const repaintCanvas = React.useCallback(
+    (list: StrokeRecord[], live?: StrokeRecord | null) => {
+      const canvas = drawCanvasRef.current;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const s of list) paintStroke(ctx, s);
+      if (live) paintStroke(ctx, live);
+    },
+    []
+  );
 
   // Repaint freehand doodle canvas
   useEffect(() => {
-    const canvas = drawCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (const s of strokes) {
-      if (s.points.length === 0) continue;
-      ctx.strokeStyle = s.color;
-      ctx.lineWidth = s.width;
-      ctx.beginPath();
-      ctx.moveTo(s.points[0][0], s.points[0][1]);
-      for (let i = 1; i < s.points.length; i++) {
-        ctx.lineTo(s.points[i][0], s.points[i][1]);
-      }
-      ctx.stroke();
-    }
-  }, [strokes]);
+    repaintCanvas(strokes);
+  }, [strokes, repaintCanvas]);
 
   useImperativeHandle(
     ref,
     () => ({
-      undoStroke: () => setStrokes((prev) => prev.slice(0, -1)),
-      clearStrokes: () => setStrokes([]),
+      undoStroke: () =>
+        setHistory((prev) => {
+          if (prev.strokes.length === 0) return prev;
+          return {
+            strokes: prev.strokes.slice(0, -1),
+            redo: [...prev.redo, prev.strokes[prev.strokes.length - 1]],
+          };
+        }),
+      redoStroke: () =>
+        setHistory((prev) => {
+          if (prev.redo.length === 0) return prev;
+          return {
+            strokes: [...prev.strokes, prev.redo[prev.redo.length - 1]],
+            redo: prev.redo.slice(0, -1),
+          };
+        }),
+      clearStrokes: () => setHistory({ strokes: [], redo: [] }),
+      resetPan: () => setPan({ x: 0, y: 0 }),
       exportPng: async (filename: string) => {
         const svg = svgRef.current;
         if (!svg) return;
@@ -424,19 +523,20 @@ export const ConceptBoardCanvas = React.forwardRef<
     if (!drawMode) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const pt = toBoardCoords(e);
-    const stroke: StrokeRecord = { color: inkColor, width: 3.4, points: [pt, [pt[0] + 0.2, pt[1] + 0.2]] };
+    const width =
+      drawTool === 'highlighter'
+        ? HIGHLIGHT_WIDTHS[strokeSize]
+        : drawTool === 'eraser'
+          ? ERASER_WIDTHS[strokeSize]
+          : PEN_WIDTHS[strokeSize];
+    const stroke: StrokeRecord = {
+      tool: drawTool,
+      color: inkColor,
+      width,
+      points: [pt, [pt[0] + 0.2, pt[1] + 0.2]],
+    };
     activeStrokeRef.current = stroke;
-    const ctx = drawCanvasRef.current?.getContext('2d');
-    if (ctx) {
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = stroke.color;
-      ctx.lineWidth = stroke.width;
-      ctx.beginPath();
-      ctx.moveTo(pt[0], pt[1]);
-      ctx.lineTo(pt[0] + 0.2, pt[1] + 0.2);
-      ctx.stroke();
-    }
+    repaintCanvas(strokes, stroke);
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -444,25 +544,38 @@ export const ConceptBoardCanvas = React.forwardRef<
     const pt = toBoardCoords(e);
     const pts = activeStrokeRef.current.points;
     const prev = pts[pts.length - 1];
+    // Skip microscopic duplicate jitter for cleaner curves
+    if (Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) < 1.2) return;
     pts.push(pt);
-    const ctx = drawCanvasRef.current?.getContext('2d');
-    if (ctx) {
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = activeStrokeRef.current.color;
-      ctx.lineWidth = activeStrokeRef.current.width;
-      ctx.beginPath();
-      ctx.moveTo(prev[0], prev[1]);
-      ctx.lineTo(pt[0], pt[1]);
-      ctx.stroke();
-    }
+    repaintCanvas(strokes, activeStrokeRef.current);
   }
 
   function finishStroke() {
     if (!activeStrokeRef.current) return;
     const finished = activeStrokeRef.current;
     activeStrokeRef.current = null;
-    setStrokes((prev) => [...prev, finished]);
+    setHistory((prev) => ({ strokes: [...prev.strokes, finished], redo: [] }));
+  }
+
+  function handleStagePointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    if (drawMode || zoom <= 1) return;
+    // Allow clicking directly on interactive SVG nodes without starting a pan
+    if ((e.target as Element)?.closest?.('[data-board-node="true"]')) return;
+    setPanning(true);
+    panStartRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
+  }
+
+  function handleStagePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (!panning || !panStartRef.current) return;
+    const dx = e.clientX - panStartRef.current.x;
+    const dy = e.clientY - panStartRef.current.y;
+    setPan({ x: panStartRef.current.px + dx, y: panStartRef.current.py + dy });
+  }
+
+  function handleStagePointerUp() {
+    if (!panning) return;
+    setPanning(false);
+    panStartRef.current = null;
   }
 
   // Split arrows & shapes so arrows render cleanly underneath boxes/ellipses
@@ -477,11 +590,65 @@ export const ConceptBoardCanvas = React.forwardRef<
     return { arrows: a, nodes: n };
   }, [board.elements, visibleStep]);
 
+  const totalSteps = board.steps.length || 1;
+  const focusId = !drawMode ? hoveredId ?? selectedId : null;
+
+  // Compute connected neighborhood of the focused (hovered/selected) node
+  const focusNeighbors = useMemo(() => {
+    if (!focusId) return null;
+    const set = new Set<string>([focusId]);
+    for (const ar of arrows) {
+      if (ar.fromId === focusId && ar.toId) set.add(ar.toId);
+      if (ar.toId === focusId && ar.fromId) set.add(ar.fromId);
+    }
+    return set;
+  }, [focusId, arrows]);
+
+  const hasDiagramFocus = Boolean(
+    focusId && nodes.some((n) => n.id === focusId && (n.kind === 'box' || n.kind === 'ellipse'))
+  );
+  const spotlightActive = spotlight && visibleStep < totalSteps && !hasDiagramFocus && !recallMode;
+
+  function isHiddenInRecall(id: string): boolean {
+    if (!recallMode) return false;
+    return !revealedIds?.has(id);
+  }
+
+  function handleNodeClick(el: BoardNodeElement, e: React.MouseEvent) {
+    if (drawMode) return;
+    e.stopPropagation();
+    if (recallMode && !revealedIds?.has(el.id)) {
+      onToggleReveal?.(el.id);
+      return;
+    }
+    if (el.detail) {
+      onSelectNode(selectedId === el.id ? null : el);
+    }
+  }
+
+  // Automatic legend entries based on visible nodes
+  const legendItems = useMemo(() => {
+    const items: Array<{ label: string; color: string }> = [];
+    const hasCore = nodes.some((n) => n.role === 'core' || n.kind === 'ellipse');
+    const hasInput = nodes.some((n) => n.role === 'input');
+    const hasOutcome = nodes.some((n) => n.role === 'outcome');
+    const hasSticky = nodes.some((n) => n.kind === 'sticky' && n.tone === 'amber');
+    const hasMyth = nodes.some((n) => n.kind === 'sticky' && n.tone === 'rose');
+    if (hasCore) items.push({ label: 'Core idea', color: palette.tones.primary.stroke });
+    if (hasInput) items.push({ label: 'Input / start', color: palette.tones.amber.stroke });
+    if (hasOutcome) items.push({ label: 'Result / next', color: palette.tones.sky.stroke });
+    if (hasSticky) items.push({ label: 'Analogy', color: palette.stickyFill.amber.stroke });
+    if (hasMyth) items.push({ label: 'Common mistake', color: palette.stickyFill.rose.stroke });
+    return items;
+  }, [nodes, palette]);
+
   const patternId = `bs-grid-${board.id}-${theme}`;
 
   return (
     <div
-      className="relative w-full select-none overflow-hidden rounded-2xl border-2 shadow-card transition-colors duration-200"
+      className={`relative w-full select-none overflow-hidden rounded-2xl border-2 shadow-card transition-colors duration-200 ${
+        !drawMode && zoom > 1 ? (panning ? 'cursor-grabbing' : 'cursor-grab') : ''
+      }`}
       style={{
         backgroundColor: palette.bg,
         borderColor: palette.frame,
@@ -491,7 +658,18 @@ export const ConceptBoardCanvas = React.forwardRef<
             ? 'inset 0 0 80px rgba(0,0,0,0.34), 0 10px 28px rgba(15,32,29,0.16)'
             : undefined,
       }}
+      onPointerDown={handleStagePointerDown}
+      onPointerMove={handleStagePointerMove}
+      onPointerUp={handleStagePointerUp}
+      onPointerCancel={handleStagePointerUp}
     >
+      <div
+        className="relative h-full w-full origin-center"
+        style={{
+          transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+          transition: panning ? 'none' : 'transform 160ms ease-out',
+        }}
+      >
       <svg
         ref={svgRef}
         viewBox={`0 0 ${board.width} ${board.height}`}
@@ -539,26 +717,44 @@ export const ConceptBoardCanvas = React.forwardRef<
             ar.y2,
             ar.seed
           );
-          const labelW = ar.label ? Math.max(46, ar.label.length * 7 + 16) : 0;
+          const isConnected = Boolean(
+            hasDiagramFocus && focusId && (ar.fromId === focusId || ar.toId === focusId)
+          );
+          const isNewThisStep = spotlightActive && ar.step === visibleStep;
+          const arrowOpacity = hasDiagramFocus
+            ? isConnected
+              ? 1
+              : 0.2
+            : spotlightActive
+              ? isNewThisStep
+                ? 0.98
+                : 0.48
+              : 0.9;
+          const strokeColor =
+            ar.tone !== 'neutral' ? palette.tones[ar.tone].stroke : palette.arrow;
+          const labelW = ar.label ? Math.max(46, ar.label.length * 6.8 + 16) : 0;
           return (
-            <g key={ar.id} className="bs-sketch-in">
+            <g
+              key={ar.id}
+              className="bs-sketch-in bs-board-item"
+              style={{ opacity: arrowOpacity }}
+            >
               <path
                 d={shaft}
                 fill="none"
-                stroke={palette.arrow}
-                strokeWidth="2.3"
+                stroke={strokeColor}
+                strokeWidth={isConnected ? '3.2' : '2.35'}
                 strokeLinecap="round"
                 strokeDasharray={ar.dashed ? '7 6' : undefined}
-                opacity="0.88"
+                className={isConnected || isNewThisStep ? 'bs-arrow-flow' : undefined}
               />
               <path
                 d={head}
                 fill="none"
-                stroke={palette.arrow}
-                strokeWidth="2.3"
+                stroke={strokeColor}
+                strokeWidth={isConnected ? '3.1' : '2.35'}
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                opacity="0.92"
               />
               {ar.label && (
                 <g>
@@ -569,16 +765,16 @@ export const ConceptBoardCanvas = React.forwardRef<
                     height={21}
                     rx={10}
                     fill={palette.arrowLabelBg}
-                    stroke={palette.arrow}
-                    strokeOpacity="0.25"
-                    strokeWidth="1"
+                    stroke={strokeColor}
+                    strokeOpacity={isConnected ? '0.75' : '0.35'}
+                    strokeWidth={isConnected ? '1.4' : '1'}
                   />
                   <text
                     x={midX}
                     y={midY + 3.5}
                     textAnchor="middle"
                     fill={palette.arrowLabelText}
-                    fontSize="11"
+                    fontSize="10.8"
                     fontWeight="600"
                     fontFamily={FONT_SANS}
                   >
@@ -593,7 +789,22 @@ export const ConceptBoardCanvas = React.forwardRef<
         {/* Shapes, Header, Sticky Notes, Formula & Banners */}
         {nodes.map((el) => {
           const isSelected = selectedId === el.id;
-          const isInteractive = Boolean(el.detail) && !drawMode;
+          const isInteractive = (Boolean(el.detail) || recallMode) && !drawMode;
+          const isNewThisStep = spotlightActive && el.step === visibleStep;
+          const isNeighbor = Boolean(focusNeighbors?.has(el.id));
+          const isStructural = el.kind === 'header' || el.kind === 'badge' || el.kind === 'divider';
+          const nodeOpacity = isStructural
+            ? 1
+            : hasDiagramFocus && (el.kind === 'box' || el.kind === 'ellipse')
+              ? isNeighbor
+                ? 1
+                : 0.36
+              : spotlightActive
+                ? isNewThisStep
+                  ? 1
+                  : 0.62
+                : 1;
+          const hiddenRecall = !isStructural && isHiddenInRecall(el.id);
 
           if (el.kind === 'divider') {
             return (
@@ -612,9 +823,12 @@ export const ConceptBoardCanvas = React.forwardRef<
           }
 
           if (el.kind === 'header') {
-            const underlineW = Math.min(el.w - 40, Math.max(220, el.label.length * 15.5));
+            const titleFontSize = el.label.length > 42 ? 21 : el.label.length > 32 ? 25 : 29;
+            const charPx = titleFontSize * 0.54;
+            const maxHeaderW = 768; // stays cleanly left of board-badge at x=834
+            const underlineW = Math.min(maxHeaderW, Math.max(200, el.label.length * charPx));
             const underline = sketchUnderlinePath(el.x, el.y + 49, underlineW, el.seed + 5);
-            const subLines = wrapLines(el.sublabel || '', 84, 2);
+            const subLines = wrapLines(el.sublabel || '', 78, 2);
             return (
               <g key={el.id} className="bs-pop-in">
                 <text
@@ -626,13 +840,13 @@ export const ConceptBoardCanvas = React.forwardRef<
                   letterSpacing="1.8"
                   fontFamily={FONT_MONO}
                 >
-                  {el.eyebrow || 'ROUGH IDEA'}
+                  {board.isSyllabusMap ? 'NCERT SYLLABUS ROADMAP' : el.eyebrow || 'CONCEPT SKETCH'}
                 </text>
                 <text
                   x={el.x}
                   y={el.y + 40}
                   fill={palette.title}
-                  fontSize="30"
+                  fontSize={titleFontSize}
                   fontWeight="600"
                   fontFamily={FONT_SERIF}
                 >
@@ -708,13 +922,11 @@ export const ConceptBoardCanvas = React.forwardRef<
             return (
               <g
                 key={el.id}
+                data-board-node="true"
                 transform={`rotate(${rot} ${cx} ${cy})`}
-                className={`bs-pop-in ${isInteractive ? 'cursor-pointer' : ''}`}
-                onClick={(e) => {
-                  if (!isInteractive) return;
-                  e.stopPropagation();
-                  onSelectNode(isSelected ? null : el);
-                }}
+                className={`bs-pop-in bs-board-item ${isInteractive ? 'cursor-pointer' : ''}`}
+                style={{ opacity: nodeOpacity }}
+                onClick={(e) => handleNodeClick(el, e)}
               >
                 <path
                   d={fillPath}
@@ -748,34 +960,63 @@ export const ConceptBoardCanvas = React.forwardRef<
                 >
                   {el.eyebrow}
                 </text>
-                {subLines.map((line, i) => (
-                  <text
-                    key={`sub-${i}`}
-                    x={el.x + 16}
-                    y={el.y + 46 + i * 15}
-                    fill={sp.sub}
-                    fontSize="11.5"
-                    fontWeight="600"
-                    textDecoration="line-through"
-                    opacity="0.85"
-                    fontFamily={FONT_SANS}
-                  >
-                    {line}
-                  </text>
-                ))}
-                {mainLines.map((line, i) => (
-                  <text
-                    key={i}
-                    x={el.x + 16}
-                    y={el.y + (subLines.length > 0 ? 48 + subLines.length * 15 + 8 : 48) + i * 18}
-                    fill={sp.text}
-                    fontSize="13"
-                    fontWeight="600"
-                    fontFamily={FONT_SANS}
-                  >
-                    {line}
-                  </text>
-                ))}
+                {hiddenRecall ? (
+                  <g>
+                    <rect
+                      x={el.x + 24}
+                      y={el.y + el.h / 2 - 14}
+                      width={el.w - 48}
+                      height={30}
+                      rx={10}
+                      fill="rgba(0,0,0,0.06)"
+                      stroke={sp.stroke}
+                      strokeDasharray="4 4"
+                      strokeWidth="1.2"
+                    />
+                    <text
+                      x={cx}
+                      y={el.y + el.h / 2 + 5}
+                      textAnchor="middle"
+                      fill={sp.eyebrow}
+                      fontSize="11.5"
+                      fontWeight="700"
+                      fontFamily={FONT_SANS}
+                    >
+                      Tap to reveal ?
+                    </text>
+                  </g>
+                ) : (
+                  <>
+                    {subLines.map((line, i) => (
+                      <text
+                        key={`sub-${i}`}
+                        x={el.x + 16}
+                        y={el.y + 46 + i * 15}
+                        fill={sp.sub}
+                        fontSize="11.5"
+                        fontWeight="600"
+                        textDecoration="line-through"
+                        opacity="0.85"
+                        fontFamily={FONT_SANS}
+                      >
+                        {line}
+                      </text>
+                    ))}
+                    {mainLines.map((line, i) => (
+                      <text
+                        key={i}
+                        x={el.x + 16}
+                        y={el.y + (subLines.length > 0 ? 48 + subLines.length * 15 + 8 : 48) + i * 18}
+                        fill={sp.text}
+                        fontSize="13"
+                        fontWeight="600"
+                        fontFamily={FONT_SANS}
+                      >
+                        {line}
+                      </text>
+                    ))}
+                  </>
+                )}
               </g>
             );
           }
@@ -797,12 +1038,10 @@ export const ConceptBoardCanvas = React.forwardRef<
             return (
               <g
                 key={el.id}
-                className={`bs-pop-in ${isInteractive ? 'cursor-pointer' : ''}`}
-                onClick={(e) => {
-                  if (!isInteractive) return;
-                  e.stopPropagation();
-                  onSelectNode(isSelected ? null : el);
-                }}
+                data-board-node="true"
+                className={`bs-pop-in bs-board-item ${isInteractive ? 'cursor-pointer' : ''}`}
+                style={{ opacity: nodeOpacity }}
+                onClick={(e) => handleNodeClick(el, e)}
               >
                 <path d={fillPath} fill={tp.fill} />
                 <path
@@ -823,19 +1062,60 @@ export const ConceptBoardCanvas = React.forwardRef<
                 >
                   {el.eyebrow}
                 </text>
-                {lines.map((line, i) => (
+                {el.citationIndex && (
                   <text
-                    key={i}
-                    x={el.x + 20}
-                    y={el.y + (lines.length === 1 ? 54 : 47 + i * 19)}
-                    fill={tp.text}
-                    fontSize={isFormula ? '14.5' : '14'}
-                    fontWeight="600"
-                    fontFamily={isFormula ? FONT_MONO : FONT_SANS}
+                    x={el.x + el.w - 18}
+                    y={el.y + 23}
+                    textAnchor="end"
+                    fill={tp.eyebrow}
+                    fontSize="10"
+                    fontWeight="700"
+                    opacity="0.75"
+                    fontFamily={FONT_MONO}
                   >
-                    {line}
+                    [{el.citationIndex}]
                   </text>
-                ))}
+                )}
+                {hiddenRecall ? (
+                  <g>
+                    <rect
+                      x={el.x + 20}
+                      y={el.y + 38}
+                      width={Math.min(240, el.w - 40)}
+                      height={30}
+                      rx={10}
+                      fill="rgba(128,128,128,0.12)"
+                      stroke={tp.stroke}
+                      strokeDasharray="4 4"
+                      strokeWidth="1.2"
+                    />
+                    <text
+                      x={el.x + 20 + Math.min(240, el.w - 40) / 2}
+                      y={el.y + 57}
+                      textAnchor="middle"
+                      fill={tp.eyebrow}
+                      fontSize="12"
+                      fontWeight="700"
+                      fontFamily={FONT_SANS}
+                    >
+                      Tap to reveal {isFormula ? 'formula' : 'takeaway'} ?
+                    </text>
+                  </g>
+                ) : (
+                  lines.map((line, i) => (
+                    <text
+                      key={i}
+                      x={el.x + 20}
+                      y={el.y + (lines.length === 1 ? 56 : 49 + i * 20)}
+                      fill={tp.text}
+                      fontSize={isFormula ? '14.5' : '14'}
+                      fontWeight="600"
+                      fontFamily={isFormula ? FONT_MONO : FONT_SANS}
+                    >
+                      {line}
+                    </text>
+                  ))
+                )}
               </g>
             );
           }
@@ -855,13 +1135,28 @@ export const ConceptBoardCanvas = React.forwardRef<
             return (
               <g
                 key={el.id}
-                className={`bs-pop-in ${isInteractive ? 'cursor-pointer' : ''}`}
-                onClick={(e) => {
-                  if (!isInteractive) return;
-                  e.stopPropagation();
-                  onSelectNode(isSelected ? null : el);
-                }}
+                data-board-node="true"
+                className={`bs-pop-in bs-board-item ${isInteractive ? 'cursor-pointer' : ''}`}
+                style={{ opacity: nodeOpacity }}
+                onMouseEnter={() => !drawMode && setHoveredId(el.id)}
+                onMouseLeave={() => setHoveredId((prev) => (prev === el.id ? null : prev))}
+                onClick={(e) => handleNodeClick(el, e)}
               >
+                {(isNewThisStep || isSelected) && (
+                  <ellipse
+                    cx={cx}
+                    cy={cy}
+                    rx={rx + 6}
+                    ry={ry + 6}
+                    fill="none"
+                    stroke={isSelected ? palette.ring : tp.stroke}
+                    strokeWidth="2.4"
+                    strokeDasharray={isNewThisStep && !isSelected ? '6 5' : undefined}
+                    className={isNewThisStep && !isSelected ? 'bs-active-halo' : undefined}
+                    opacity="0.82"
+                  />
+                )}
+                <ellipse cx={cx + 2} cy={cy + 4} rx={rx - 1} ry={ry - 1} fill="rgba(0,0,0,0.12)" />
                 <ellipse cx={cx} cy={cy} rx={rx - 1} ry={ry - 1} fill={tp.fill} />
                 <path
                   d={stroke1}
@@ -956,13 +1251,29 @@ export const ConceptBoardCanvas = React.forwardRef<
           return (
             <g
               key={el.id}
-              className={`bs-pop-in ${isInteractive ? 'cursor-pointer' : ''}`}
-              onClick={(e) => {
-                if (!isInteractive) return;
-                e.stopPropagation();
-                onSelectNode(isSelected ? null : el);
-              }}
+              data-board-node="true"
+              className={`bs-pop-in bs-board-item ${isInteractive ? 'cursor-pointer' : ''}`}
+              style={{ opacity: nodeOpacity }}
+              onMouseEnter={() => !drawMode && setHoveredId(el.id)}
+              onMouseLeave={() => setHoveredId((prev) => (prev === el.id ? null : prev))}
+              onClick={(e) => handleNodeClick(el, e)}
             >
+              {(isNewThisStep || isSelected) && (
+                <rect
+                  x={el.x - 5}
+                  y={el.y - 5}
+                  width={el.w + 10}
+                  height={el.h + 10}
+                  rx={16}
+                  fill="none"
+                  stroke={isSelected ? palette.ring : tp.stroke}
+                  strokeWidth="2.4"
+                  strokeDasharray={isNewThisStep && !isSelected ? '6 5' : undefined}
+                  className={isNewThisStep && !isSelected ? 'bs-active-halo' : undefined}
+                  opacity="0.82"
+                />
+              )}
+              <path d={fillPath} fill="rgba(0,0,0,0.1)" transform="translate(2, 4)" />
               <path d={fillPath} fill={tp.fill} />
               <path
                 d={stroke1}
@@ -1009,23 +1320,108 @@ export const ConceptBoardCanvas = React.forwardRef<
                   {line}
                 </text>
               ))}
-              {subLines.map((line, i) => (
+              {hiddenRecall && subLines.length > 0 ? (
+                <g>
+                  <rect
+                    x={cx - Math.min(72, (el.w - 28) / 2)}
+                    y={startY + titleLines.length * 17 + 1}
+                    width={Math.min(144, el.w - 28)}
+                    height={22}
+                    rx={8}
+                    fill="rgba(128,128,128,0.14)"
+                    stroke={tp.stroke}
+                    strokeDasharray="3 3"
+                    strokeWidth="1"
+                  />
+                  <text
+                    x={cx}
+                    y={startY + titleLines.length * 17 + 15.5}
+                    textAnchor="middle"
+                    fill={tp.eyebrow}
+                    fontSize="10.2"
+                    fontWeight="700"
+                    fontFamily={FONT_SANS}
+                  >
+                    Tap to reveal ?
+                  </text>
+                </g>
+              ) : (
+                subLines.map((line, i) => (
+                  <text
+                    key={`s-${i}`}
+                    x={cx}
+                    y={startY + titleLines.length * 17 + 4 + i * 14}
+                    textAnchor="middle"
+                    fill={tp.sub}
+                    fontSize="11.2"
+                    fontWeight="500"
+                    fontFamily={FONT_SANS}
+                  >
+                    {line}
+                  </text>
+                ))
+              )}
+              {el.citationIndex && (
                 <text
-                  key={`s-${i}`}
-                  x={cx}
-                  y={startY + titleLines.length * 17 + 4 + i * 14}
-                  textAnchor="middle"
-                  fill={tp.sub}
-                  fontSize="11.2"
-                  fontWeight="500"
-                  fontFamily={FONT_SANS}
+                  x={el.x + el.w - 10}
+                  y={el.y + el.h - 8}
+                  textAnchor="end"
+                  fill={tp.eyebrow}
+                  fontSize="9"
+                  fontWeight="700"
+                  opacity="0.65"
+                  fontFamily={FONT_MONO}
                 >
-                  {line}
+                  [{el.citationIndex}]
                 </text>
-              ))}
+              )}
             </g>
           );
         })}
+
+        {/* Compact Color-Coded Role Legend + Interaction Cue (when board height >= 640) */}
+        {board.height >= 640 && (
+          <g opacity="0.82">
+            {(() => {
+              let cursorX = 44;
+              return legendItems.map((item) => {
+                const x = cursorX;
+                cursorX += item.label.length * 6.4 + 34;
+                return (
+                  <g key={item.label}>
+                    <circle cx={x + 5} cy={board.height - 26} r={5} fill={item.color} />
+                    <text
+                      x={x + 15}
+                      y={board.height - 22}
+                      fill={palette.subtitle}
+                      fontSize="11"
+                      fontWeight="600"
+                      fontFamily={FONT_SANS}
+                    >
+                      {item.label}
+                    </text>
+                  </g>
+                );
+              });
+            })()}
+            <text
+              x={board.width - 44}
+              y={board.height - 22}
+              textAnchor="end"
+              fill={palette.subtitle}
+              fontSize="10.8"
+              fontWeight="500"
+              opacity="0.78"
+              fontFamily={FONT_SANS}
+            >
+              {recallMode
+                ? 'Recall mode · click any card to check your answer'
+                : drawMode
+                  ? `${drawTool === 'eraser' ? 'Eraser' : drawTool === 'highlighter' ? 'Highlighter' : 'Pen'} active · annotations stay on top of the board`
+                  : 'Hover a box to trace arrows · click to read details'}
+            </text>
+          </g>
+        )}
       </svg>
 
       {/* Freehand Student Doodle Overlay */}
@@ -1041,6 +1437,7 @@ export const ConceptBoardCanvas = React.forwardRef<
           drawMode ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'
         }`}
       />
+      </div>
     </div>
   );
 });

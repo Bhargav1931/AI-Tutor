@@ -393,6 +393,7 @@ export interface BoardNodeElement {
   rotate?: number;
   badgeText?: string;
   citationIndex?: number;
+  role?: 'core' | 'input' | 'outcome' | 'primary' | 'secondary';
   seed: number;
 }
 
@@ -400,6 +401,8 @@ export interface BoardArrowElement {
   id: string;
   kind: 'arrow';
   step: number;
+  fromId?: string;
+  toId?: string;
   x1: number;
   y1: number;
   x2: number;
@@ -442,6 +445,14 @@ export interface ConceptBoard {
   bottomLine: string;
   citations: Citation[];
   grounded: boolean;
+  isSyllabusMap?: boolean;
+  ncertSource?: {
+    bookCode: string;
+    bookTitle: string;
+    chapterNumber: number;
+    pdfUrl: string;
+    portalUrl: string;
+  };
   engineLabel: string;
   followUps: string[];
   createdAt: string;

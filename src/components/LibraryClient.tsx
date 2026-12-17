@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowUpRight,
@@ -9,6 +9,7 @@ import {
   ExternalLink,
   FileText,
   Globe,
+  Library,
   Link2,
   Loader2,
   Search,
@@ -21,6 +22,8 @@ import { ALL_STANDARDS, formatStandard } from '@/lib/standards';
 import { ALL_SUBJECT_SLUGS, getSubjectMeta } from '@/lib/subjects';
 import { cn, formatBytes } from '@/lib/utils';
 import { SubjectIcon } from './SubjectIcon';
+import { NcertPortalBrowser } from './NcertPortalBrowser';
+import { NCERT_TOTAL_BOOKS, NCERT_TOTAL_CHAPTERS } from '@/data/ncert-chapters';
 
 type EnrichedChapter = TextbookChapter & { chunkCount: number; completed: boolean };
 
@@ -31,6 +34,7 @@ interface LibraryClientProps {
 
 export function LibraryClient({ initialChapters, initialStats }: LibraryClientProps) {
   const { user } = useUser();
+  const [libraryView, setLibraryView] = useState<'ncert' | 'indexed'>('ncert');
   const [chapters, setChapters] = useState<EnrichedChapter[]>(initialChapters);
   const [stats, setStats] = useState(initialStats);
   const [filterStd, setFilterStd] = useState<string>('all');
@@ -38,6 +42,14 @@ export function LibraryClient({ initialChapters, initialStats }: LibraryClientPr
   const [searchQuery, setSearchQuery] = useState('');
   const [searchHits, setSearchHits] = useState<Citation[]>([]);
   const [searching, setSearching] = useState(false);
+
+  const importedSourceUrls = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const ch of chapters) {
+      if (ch.sourceUrl) map.set(ch.sourceUrl, ch.id);
+    }
+    return map;
+  }, [chapters]);
 
   // Upload / Import state
   const [inputTab, setInputTab] = useState<'file' | 'url' | 'paste'>('file');
@@ -159,15 +171,22 @@ export function LibraryClient({ initialChapters, initialStats }: LibraryClientPr
     <div className="mx-auto max-w-6xl space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-serif text-3xl font-semibold text-ink">Textbooks</h1>
+          <h1 className="font-serif text-3xl font-semibold text-ink">Textbooks &amp; NCERT Portal</h1>
           <p className="mt-1 text-sm text-ink-secondary">
-            Upload a PDF, TXT, or Markdown file, import from a URL, or paste notes to study from.
+            Explore all {NCERT_TOTAL_CHAPTERS.toLocaleString()} official NCERT chapters across
+            Classes 1–12 ({NCERT_TOTAL_BOOKS} books), or upload PDFs, URLs, and notes.
           </p>
         </div>
-        <div className="flex gap-2.5 text-xs">
+        <div className="flex flex-wrap gap-2 text-xs">
+          <div className="rounded-xl border border-forest-border/60 bg-forest-tint/40 px-3.5 py-2 shadow-soft">
+            <span className="font-serif text-lg font-semibold text-forest">
+              {NCERT_TOTAL_CHAPTERS.toLocaleString()}
+            </span>
+            <span className="ml-1.5 text-ink-secondary">NCERT ch.</span>
+          </div>
           <div className="rounded-xl border border-paper-border bg-white px-3.5 py-2 shadow-soft">
             <span className="font-serif text-lg font-semibold text-ink">{stats.totalChapters}</span>
-            <span className="ml-1.5 text-ink-muted">chapters</span>
+            <span className="ml-1.5 text-ink-muted">indexed</span>
           </div>
           <div className="rounded-xl border border-paper-border bg-white px-3.5 py-2 shadow-soft">
             <span className="font-serif text-lg font-semibold text-ochre">
@@ -178,6 +197,60 @@ export function LibraryClient({ initialChapters, initialStats }: LibraryClientPr
         </div>
       </div>
 
+      {/* Primary View Switcher */}
+      <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-paper-strong bg-paper p-1 text-xs shadow-soft">
+        <button
+          type="button"
+          onClick={() => setLibraryView('ncert')}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-xl px-4 py-2 font-semibold transition',
+            libraryView === 'ncert'
+              ? 'bg-forest text-white shadow-sm'
+              : 'text-ink-secondary hover:text-ink'
+          )}
+        >
+          <Globe className="h-3.5 w-3.5" /> Official NCERT (Class 1–12)
+          <span
+            className={cn(
+              'rounded-full px-1.5 py-0.5 font-mono text-[10px]',
+              libraryView === 'ncert' ? 'bg-white/20 text-white' : 'bg-white text-ink-muted'
+            )}
+          >
+            {NCERT_TOTAL_BOOKS}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setLibraryView('indexed')}
+          className={cn(
+            'inline-flex items-center gap-1.5 rounded-xl px-4 py-2 font-semibold transition',
+            libraryView === 'indexed'
+              ? 'bg-forest text-white shadow-sm'
+              : 'text-ink-secondary hover:text-ink'
+          )}
+        >
+          <Library className="h-3.5 w-3.5" /> Indexed &amp; Upload
+          <span
+            className={cn(
+              'rounded-full px-1.5 py-0.5 font-mono text-[10px]',
+              libraryView === 'indexed' ? 'bg-white/20 text-white' : 'bg-white text-ink-muted'
+            )}
+          >
+            {stats.totalChapters}
+          </span>
+        </button>
+      </div>
+
+      {libraryView === 'ncert' ? (
+        <NcertPortalBrowser
+          initialStandard={user.standard}
+          importedSourceUrls={importedSourceUrls}
+          onImported={() => {
+            fetchLibrary(filterStd, filterSubject, searchQuery);
+          }}
+        />
+      ) : (
+        <>
       {/* Upload & Index Form */}
       <section className="rounded-3xl border border-paper-border bg-white p-6 shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-paper-border pb-4">
@@ -598,6 +671,8 @@ export function LibraryClient({ initialChapters, initialStats }: LibraryClientPr
           })}
         </div>
       </section>
+        </>
+      )}
     </div>
   );
 }
