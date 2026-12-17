@@ -405,8 +405,8 @@ export function retrieveChunks(options: RetrievalOptions): RetrievalResult {
 }
 
 /**
- * Async hybrid retrieval: queries the active vector DB (Supabase pgvector HNSW,
- * Qdrant, or persisted local Float32Array index) and fuses cosine similarity
+ * Async hybrid retrieval: queries the active vector store (Postgres + hybrid RRF
+ * or persisted local Float32Array index) and fuses cosine similarity
  * with cached BM25 + TF-IDF while preserving the strict anti-hallucination gate.
  */
 export async function retrieveChunksHybrid(options: RetrievalOptions): Promise<RetrievalResult> {

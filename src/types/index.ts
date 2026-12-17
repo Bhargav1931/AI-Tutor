@@ -21,10 +21,12 @@ export type SubjectSlug =
   | 'english'
   | 'computer-science';
 
-export type AIProviderId = 'gemini' | 'openai' | 'anthropic' | 'openrouter' | 'ollama' | 'local-rag';
+export type AIProviderId = 'groq' | 'gemini' | 'openai' | 'anthropic' | 'openrouter' | 'ollama' | 'local-rag';
 
 export type ModelSelectionId =
   | 'auto'
+  | 'groq-llama-3.3-70b'
+  | 'groq-llama-3.1-8b'
   | 'gemini-2.5-flash'
   | 'gemini-2.5-pro'
   | 'gpt-4o-mini'
@@ -365,9 +367,8 @@ export interface EngineStatus {
   aiProvider: AIProviderId;
   aiLabel: string;
   aiDescription: string;
-  storageProvider: 'supabase' | 'supabase-offline' | 'local' | 'vercel-tmp';
+  storageProvider: 'postgres' | 'postgres-offline' | 'local' | 'vercel-tmp';
   storageLabel: string;
-  supabaseProjectRef?: string;
   multimodalCloud: boolean;
   providers: ProviderConfigStatus[];
 }

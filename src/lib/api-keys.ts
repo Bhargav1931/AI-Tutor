@@ -6,6 +6,7 @@ import { getOllamaBaseUrl, getOllamaChatModel, getSessionSecret, normalizeOllama
 export const KEYS_COOKIE_NAME = 'bookspark_ai_keys';
 
 export interface ResolvedApiKeys {
+  groq?: string;
   gemini?: string;
   openai?: string;
   anthropic?: string;
@@ -15,7 +16,7 @@ export interface ResolvedApiKeys {
   ollamaChatModel?: string;
 }
 
-export type CloudProviderKey = 'gemini' | 'openai' | 'anthropic' | 'openrouter';
+export type CloudProviderKey = 'groq' | 'gemini' | 'openai' | 'anthropic' | 'openrouter';
 
 function deriveAesKey(): Buffer {
   return crypto.createHash('sha256').update(Buffer.from(getSessionSecret())).digest();
@@ -67,6 +68,7 @@ export async function getSessionApiKeys(req?: Request): Promise<ResolvedApiKeys>
   if (!req) return fromCookie;
 
   // Header fallback for embedded iframe browsers where cookies are blocked
+  const hGroq = req.headers.get('x-bs-key-groq')?.trim();
   const hGemini = req.headers.get('x-bs-key-gemini')?.trim();
   const hOpenai = req.headers.get('x-bs-key-openai')?.trim();
   const hAnthropic = req.headers.get('x-bs-key-anthropic')?.trim();
@@ -75,6 +77,7 @@ export async function getSessionApiKeys(req?: Request): Promise<ResolvedApiKeys>
   const hOllamaModel = req.headers.get('x-bs-ollama-model')?.trim();
 
   return {
+    groq: hGroq || fromCookie.groq,
     gemini: hGemini || fromCookie.gemini,
     openai: hOpenai || fromCookie.openai,
     anthropic: hAnthropic || fromCookie.anthropic,
@@ -90,6 +93,7 @@ export async function resolveApiKeys(req?: Request): Promise<{
   sources: Record<CloudProviderKey, 'env' | 'session' | 'none'>;
 }> {
   const session = await getSessionApiKeys(req);
+  const envGroq = process.env.GROQ_API_KEY?.trim();
   const envGemini = process.env.GEMINI_API_KEY?.trim();
   const envOpenai = process.env.OPENAI_API_KEY?.trim();
   const envAnthropic = process.env.ANTHROPIC_API_KEY?.trim();
@@ -98,6 +102,7 @@ export async function resolveApiKeys(req?: Request): Promise<{
   const envOllamaModel = getOllamaChatModel();
 
   const keys: ResolvedApiKeys = {
+    groq: session.groq || envGroq || undefined,
     gemini: session.gemini || envGemini || undefined,
     openai: session.openai || envOpenai || undefined,
     anthropic: session.anthropic || envAnthropic || undefined,
@@ -111,6 +116,7 @@ export async function resolveApiKeys(req?: Request): Promise<{
   };
 
   const sources: Record<CloudProviderKey, 'env' | 'session' | 'none'> = {
+    groq: session.groq ? 'session' : envGroq ? 'env' : 'none',
     gemini: session.gemini ? 'session' : envGemini ? 'env' : 'none',
     openai: session.openai ? 'session' : envOpenai ? 'env' : 'none',
     anthropic: session.anthropic ? 'session' : envAnthropic ? 'env' : 'none',
@@ -126,7 +132,8 @@ export function setSessionApiKeysCookie(
   isHttps: boolean
 ): void {
   const hasAny = Boolean(
-    keys.gemini ||
+    keys.groq ||
+      keys.gemini ||
       keys.openai ||
       keys.anthropic ||
       keys.openrouter ||

@@ -30,6 +30,27 @@ export const MODEL_CATALOG: ModelCatalogItem[] = [
     supports: { text: true, image: true, video: 'native', audio: 'native' },
   },
   {
+    id: 'groq-llama-3.3-70b',
+    provider: 'groq',
+    apiModel: 'llama-3.3-70b-versatile',
+    label: 'Llama 3.3 70B (Groq Free)',
+    shortLabel: 'Llama 3.3',
+    providerLabel: 'Groq · Open Source',
+    description: 'Ultra-fast hosted open-source Llama 3.3 70B — works on Vercel with 1 free API key (no Docker/Ollama needed).',
+    badge: 'Free & Fast',
+    supports: { text: true, image: false, video: 'caption', audio: 'transcript' },
+  },
+  {
+    id: 'groq-llama-3.1-8b',
+    provider: 'groq',
+    apiModel: 'llama-3.1-8b-instant',
+    label: 'Llama 3.1 8B Instant (Groq)',
+    shortLabel: 'Llama 3.1 8B',
+    providerLabel: 'Groq · Open Source',
+    description: 'Sub-second open-source Llama 3.1 8B for quick homework summaries and quizzes.',
+    supports: { text: true, image: false, video: 'caption', audio: 'transcript' },
+  },
+  {
     id: 'gemini-2.5-flash',
     provider: 'gemini',
     apiModel: 'gemini-2.5-flash',
@@ -154,6 +175,15 @@ export const CLOUD_PROVIDERS: Array<{
   capabilities: string;
   headerName: string;
 }> = [
+  {
+    id: 'groq',
+    name: 'Groq (Free Open-Source Llama)',
+    envVar: 'GROQ_API_KEY',
+    placeholder: 'gsk_…',
+    docsUrl: 'https://console.groq.com/keys',
+    capabilities: 'Text · Ultra-fast Llama 3.3 70B & 3.1 8B (Free Tier)',
+    headerName: 'x-bs-key-groq',
+  },
   {
     id: 'gemini',
     name: 'Google Gemini',

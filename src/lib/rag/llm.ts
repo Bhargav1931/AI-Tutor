@@ -167,6 +167,12 @@ function buildProviderCandidates(
   const ollamaUrl = keys.ollamaBaseUrl || getOllamaBaseUrl();
   const ollamaDefault = keys.ollamaChatModel || getOllamaChatModel();
   const all: Record<Exclude<ModelSelectionId, 'auto' | 'local-rag'>, CandidateTarget | null> = {
+    'groq-llama-3.3-70b': keys.groq
+      ? { provider: 'groq', apiModel: 'llama-3.3-70b-versatile', label: 'Groq Llama 3.3 70B', apiKey: keys.groq }
+      : null,
+    'groq-llama-3.1-8b': keys.groq
+      ? { provider: 'groq', apiModel: 'llama-3.1-8b-instant', label: 'Groq Llama 3.1 8B', apiKey: keys.groq }
+      : null,
     'gemini-2.5-flash': keys.gemini
       ? { provider: 'gemini', apiModel: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', apiKey: keys.gemini }
       : null,
@@ -198,6 +204,7 @@ function buildProviderCandidates(
 
   const orderedAuto = [
     all['gemini-2.5-flash'],
+    all['groq-llama-3.3-70b'],
     all['gpt-4o-mini'],
     all['claude-sonnet-4-5'],
     all['openrouter-auto'],
@@ -936,6 +943,16 @@ export async function generateTutorAnswer(input: {
       let parsed: Partial<TutorAnswer> | null = null;
       if (target.provider === 'gemini') {
         parsed = await callGemini(target, systemPrompt, contextPrompt, attachments);
+      } else if (target.provider === 'groq') {
+        parsed = await callOpenAICompat(
+          target,
+          'https://api.groq.com/openai/v1/chat/completions',
+          systemPrompt,
+          contextPrompt,
+          [],
+          undefined,
+          true
+        );
       } else if (target.provider === 'openai') {
         parsed = await callOpenAICompat(
           target,
@@ -1004,6 +1021,14 @@ export async function testProviderConnection(
   if (!key) return { ok: false, message: 'No API key provided.' };
 
   try {
+    if (provider === 'groq') {
+      const res = await fetch('https://api.groq.com/openai/v1/models', {
+        headers: { Authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (res.ok) return { ok: true, message: 'Connected to Groq (Llama 3.3 70B & Llama 3.1 8B ready).' };
+      return { ok: false, message: `Groq rejected the key (HTTP ${res.status}).` };
+    }
     if (provider === 'gemini') {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash?key=${encodeURIComponent(key)}`,

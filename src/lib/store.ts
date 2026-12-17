@@ -1,7 +1,11 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import crypto from 'node:crypto';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { Pool } from 'pg';
+import { CURATED_CHAPTERS } from '@/data/textbooks';
+import { NCERT_CATALOG } from '@/data/ncert-catalog';
+import { getDatabaseConfig, withPg } from './db';
+import { isVercelRuntime } from './env';
 import type {
   AnswerMode,
   BoardType,
@@ -14,39 +18,40 @@ import type {
   User,
   UserRole,
 } from '@/types';
-import { CURATED_CHAPTERS } from '@/data/textbooks';
-import {
-  getSupabaseServiceRoleKey,
-  getSupabaseTimeoutMs,
-  getSupabaseUrl,
-  isSupabaseServiceConfigured,
-  isVercelRuntime,
-} from './env';
-import {
-  classifySupabaseError,
-  getSupabaseConnectivity,
-  markSupabaseLive,
-  markSupabaseOffline,
-  resetSupabaseCircuit,
-  shouldAttemptSupabase,
-  type SupabaseErrorKind,
-} from './supabase-status';
-import { todayDateString } from './utils';
 
 const DATA_DIR = isVercelRuntime()
-  ? path.join('/tmp', 'bookspark-data')
+  ? '/tmp/bookspark-data'
   : path.join(process.cwd(), '.data');
-const DB_PATH = path.join(DATA_DIR, 'aitutor.json');
+const LOCAL_DB_PATH = path.join(DATA_DIR, 'aitutor.json');
 export const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 
 let writeQueue: Promise<unknown> = Promise.resolve();
-let supabaseAdmin: SupabaseClient | null = null;
-let supabaseAdminCacheKey = '';
-let supabaseSeededCheckDone = false;
 let cachedLocalDb: DatabaseSchema | null = null;
 let cachedLocalDbMtimeMs = 0;
 let cachedNcertChapters: TextbookChapter[] = [];
 let cachedNcertChaptersAt = 0;
+let seededPoolKey = '';
+let seedingPromise: Promise<void> | null = null;
+
+function todayDateString(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function toIso(val: unknown, fallback = new Date().toISOString()): string {
+  if (val instanceof Date) return val.toISOString();
+  if (typeof val === 'string' && val) return val;
+  return fallback;
+}
+
+function updateStreak(user: User): void {
+  const today = todayDateString();
+  if (user.lastActiveDate === today) return;
+  const prev = new Date(`${user.lastActiveDate}T00:00:00Z`).getTime();
+  const curr = new Date(`${today}T00:00:00Z`).getTime();
+  const diffDays = Number.isFinite(prev) ? Math.round((curr - prev) / 86_400_000) : 0;
+  user.streakDays = diffDays === 1 ? user.streakDays + 1 : 1;
+  user.lastActiveDate = today;
+}
 
 export function isConfiguredDeveloperEmail(email: string): boolean {
   const raw = process.env.DEVELOPER_EMAILS?.trim();
@@ -57,102 +62,6 @@ export function isConfiguredDeveloperEmail(email: string): boolean {
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean)
     .includes(target);
-}
-
-function extractErrorReason(err: unknown): string {
-  if (err && typeof err === 'object') {
-    const cause = (err as { cause?: { code?: string; message?: string } }).cause;
-    if (cause?.code) return cause.code;
-    const msg = (err as { message?: string }).message;
-    if (msg) return msg;
-  }
-  return 'Network error';
-}
-
-function getSupabaseAdmin(): SupabaseClient | null {
-  if (!isSupabaseServiceConfigured() || !shouldAttemptSupabase()) return null;
-  const url = getSupabaseUrl()!;
-  const key = getSupabaseServiceRoleKey()!;
-  const cacheKey = `${url}|${key}`;
-  if (!supabaseAdmin || supabaseAdminCacheKey !== cacheKey) {
-    const timedFetch: typeof fetch = async (input, init) => {
-      if (!shouldAttemptSupabase()) {
-        throw new DOMException('Supabase unreachable', 'AbortError');
-      }
-      const timeoutSignal = AbortSignal.timeout(getSupabaseTimeoutMs());
-      const signal = init?.signal
-        ? AbortSignal.any([init.signal, timeoutSignal])
-        : timeoutSignal;
-      try {
-        return await fetch(input, { ...init, signal });
-      } catch (err) {
-        const reason = extractErrorReason(err);
-        markSupabaseOffline(reason, classifySupabaseError(reason));
-        // Throwing AbortError stops supabase-js internal retry backoff immediately
-        throw new DOMException(reason, 'AbortError');
-      }
-    };
-    supabaseAdmin = createClient(url, key, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      global: { fetch: timedFetch },
-    });
-    supabaseAdminCacheKey = cacheKey;
-  }
-  return supabaseAdmin;
-}
-
-function isNetworkOrMissingTableError(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
-  const e = err as { code?: string; message?: string; details?: string };
-  const msg = `${e.message ?? ''} ${e.details ?? ''}`.toLowerCase();
-  if (e.code === '42P01' || e.code === 'PGRST205') return true; // table missing
-  if (
-    msg.includes('fetch failed') ||
-    msg.includes('econnreset') ||
-    msg.includes('econnrefused') ||
-    msg.includes('enotfound') ||
-    msg.includes('timeout') ||
-    msg.includes('aborted') ||
-    msg.includes('network')
-  ) {
-    return true;
-  }
-  return false;
-}
-
-async function trySupabase<T>(fn: (sb: SupabaseClient) => Promise<T>): Promise<{ ok: true; data: T } | { ok: false }> {
-  const sb = getSupabaseAdmin();
-  if (!sb) return { ok: false };
-  try {
-    const data = await fn(sb);
-    markSupabaseLive();
-    return { ok: true, data };
-  } catch (err) {
-    if (err instanceof Error && err.message === 'EMAIL_EXISTS') {
-      markSupabaseLive();
-      throw err;
-    }
-    const reason = extractErrorReason(err);
-    const kind = classifySupabaseError(reason);
-    if (
-      shouldAttemptSupabase() &&
-      (isNetworkOrMissingTableError(err) || kind === 'network-blocked' || kind === 'timeout')
-    ) {
-      markSupabaseOffline(reason, kind);
-    }
-    return { ok: false };
-  }
-}
-
-function assertSbOk<T>(res: { data: T; error: { code?: string; message?: string } | null }): T {
-  if (res.error) {
-    if (res.error.code === '23505') throw new Error('EMAIL_EXISTS');
-    if (isNetworkOrMissingTableError(res.error)) {
-      throw new Error(res.error.message || 'Supabase unreachable');
-    }
-    throw new Error(res.error.message || 'Supabase query failed');
-  }
-  return res.data;
 }
 
 // ===================== ROW MAPPERS =====================
@@ -175,8 +84,8 @@ type StudentRow = {
   streak_days: number | null;
   last_active_date: string | null;
   is_demo: boolean | null;
-  created_at: string;
-  updated_at: string;
+  created_at: Date | string;
+  updated_at: Date | string;
 };
 
 function rowToUser(r: StudentRow): User {
@@ -200,32 +109,8 @@ function rowToUser(r: StudentRow): User {
     streakDays: Number(r.streak_days) || 1,
     lastActiveDate: r.last_active_date || todayDateString(),
     isDemo: Boolean(r.is_demo),
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-  };
-}
-
-function userToRow(u: User): StudentRow {
-  return {
-    id: u.id,
-    name: u.name,
-    email: u.email.toLowerCase(),
-    password_hash: u.passwordHash,
-    role: u.role === 'developer' ? 'developer' : 'student',
-    standard: u.standard,
-    board: u.board,
-    preferred_mode: u.preferredMode,
-    preferred_model: u.preferredModel || 'auto',
-    completed_chapter_ids: u.completedChapterIds,
-    quizzes_taken: u.quizzesTaken,
-    quiz_score_sum: u.quizScoreSum,
-    quiz_total_sum: u.quizTotalSum,
-    questions_asked: u.questionsAsked,
-    streak_days: u.streakDays,
-    last_active_date: u.lastActiveDate,
-    is_demo: Boolean(u.isDemo),
-    created_at: u.createdAt,
-    updated_at: u.updatedAt,
+    createdAt: toIso(r.created_at),
+    updatedAt: toIso(r.updated_at),
   };
 }
 
@@ -243,11 +128,10 @@ type ChapterRow = {
   difficulty: string;
   tags: string[] | null;
   sections: TextbookChapter['sections'];
-  source: string;
-  source_kind: string | null;
+  source_kind: string;
   source_url: string | null;
   file_name: string | null;
-  created_at: string;
+  created_at: Date | string;
 };
 
 function rowToChapter(r: ChapterRow): TextbookChapter {
@@ -269,7 +153,49 @@ function rowToChapter(r: ChapterRow): TextbookChapter {
     sourceKind: (r.source_kind as TextbookChapter['sourceKind']) || 'file',
     sourceUrl: r.source_url || undefined,
     fileName: r.file_name || undefined,
-    createdAt: r.created_at,
+    createdAt: toIso(r.created_at),
+  };
+}
+
+type NcertChapterRow = {
+  id: string;
+  book_code: string;
+  standard: number;
+  subject_slug: string;
+  chapter_number: number;
+  title: string;
+  book_title: string;
+  summary: string;
+  estimated_minutes: number;
+  page_range: string;
+  difficulty: string;
+  tags: string[] | null;
+  sections: TextbookChapter['sections'];
+  source_url: string | null;
+  file_name: string | null;
+  created_at: Date | string;
+};
+
+function rowToNcertChapter(r: NcertChapterRow): TextbookChapter {
+  return {
+    id: r.id,
+    bookCode: r.book_code,
+    standard: Number(r.standard),
+    subjectSlug: r.subject_slug as SubjectSlug,
+    chapterNumber: Number(r.chapter_number) || 1,
+    title: r.title,
+    bookTitle: r.book_title,
+    summary: r.summary || '',
+    estimatedMinutes: Number(r.estimated_minutes) || 12,
+    pageRange: r.page_range || 'p. 1',
+    difficulty: (r.difficulty as TextbookChapter['difficulty']) || 'Core',
+    tags: Array.isArray(r.tags) ? r.tags : [],
+    sections: Array.isArray(r.sections) ? r.sections : [],
+    source: 'ncert',
+    sourceKind: 'ncert',
+    sourceUrl: r.source_url || undefined,
+    fileName: r.file_name || undefined,
+    createdAt: toIso(r.created_at),
   };
 }
 
@@ -283,8 +209,8 @@ type ConvRow = {
   chapter_title: string | null;
   include_other_standards: boolean;
   messages: Conversation['messages'];
-  created_at: string;
-  updated_at: string;
+  created_at: Date | string;
+  updated_at: Date | string;
 };
 
 function rowToConv(r: ConvRow): Conversation {
@@ -298,8 +224,8 @@ function rowToConv(r: ConvRow): Conversation {
     chapterTitle: r.chapter_title || undefined,
     includeOtherStandards: Boolean(r.include_other_standards),
     messages: Array.isArray(r.messages) ? r.messages : [],
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
+    createdAt: toIso(r.created_at),
+    updatedAt: toIso(r.updated_at),
   };
 }
 
@@ -316,7 +242,7 @@ type NoteRow = {
   key_takeaways: string[] | null;
   flashcards: SavedNote['flashcards'] | null;
   citations: SavedNote['citations'] | null;
-  created_at: string;
+  created_at: Date | string;
 };
 
 function rowToNote(r: NoteRow): SavedNote {
@@ -333,7 +259,7 @@ function rowToNote(r: NoteRow): SavedNote {
     keyTakeaways: Array.isArray(r.key_takeaways) ? r.key_takeaways : [],
     flashcards: r.flashcards || undefined,
     citations: r.citations || undefined,
-    createdAt: r.created_at,
+    createdAt: toIso(r.created_at),
   };
 }
 
@@ -479,273 +405,285 @@ function createSeedDatabase(): DatabaseSchema {
   };
 }
 
-async function ensureSupabaseSeeded(sb: SupabaseClient): Promise<void> {
-  if (supabaseSeededCheckDone) return;
-  const { count, error } = await sb
-    .from('students')
-    .select('id', { count: 'exact', head: true });
-  if (error) throw new Error(error.message);
-  if ((count ?? 0) === 0) {
-    const seed = createSeedDatabase();
-    assertSbOk(
-      await sb.from('students').upsert(seed.users.map(userToRow), { onConflict: 'id' })
-    );
-    for (const n of seed.savedNotes) {
-      await sb.from('student_notes').upsert(
-        {
-          id: n.id,
-          user_id: n.userId,
-          title: n.title,
-          subject_slug: n.subjectSlug,
-          standard: n.standard,
-          chapter_id: n.chapterId ?? null,
-          chapter_title: n.chapterTitle ?? null,
-          mode: n.mode,
-          content: n.content,
-          key_takeaways: n.keyTakeaways,
-          flashcards: n.flashcards ?? null,
-          citations: n.citations ?? null,
-          created_at: n.createdAt,
-        },
-        { onConflict: 'id' }
-      );
-    }
-  }
-  supabaseSeededCheckDone = true;
+async function upsertUserRow(pool: Pool, u: User, doNothingOnConflict = false): Promise<void> {
+  const conflict = doNothingOnConflict
+    ? 'ON CONFLICT (id) DO NOTHING'
+    : `ON CONFLICT (id) DO UPDATE SET
+        name = EXCLUDED.name,
+        email = EXCLUDED.email,
+        role = EXCLUDED.role,
+        standard = EXCLUDED.standard,
+        board = EXCLUDED.board,
+        preferred_mode = EXCLUDED.preferred_mode,
+        preferred_model = EXCLUDED.preferred_model,
+        completed_chapter_ids = EXCLUDED.completed_chapter_ids,
+        quizzes_taken = EXCLUDED.quizzes_taken,
+        quiz_score_sum = EXCLUDED.quiz_score_sum,
+        quiz_total_sum = EXCLUDED.quiz_total_sum,
+        questions_asked = EXCLUDED.questions_asked,
+        streak_days = EXCLUDED.streak_days,
+        last_active_date = EXCLUDED.last_active_date,
+        updated_at = EXCLUDED.updated_at`;
+  await pool.query(
+    `INSERT INTO public.students (
+      id, name, email, password_hash, role, standard, board,
+      preferred_mode, preferred_model, completed_chapter_ids,
+      quizzes_taken, quiz_score_sum, quiz_total_sum, questions_asked,
+      streak_days, last_active_date, is_demo, created_at, updated_at
+    ) VALUES (
+      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19
+    ) ${conflict}`,
+    [
+      u.id,
+      u.name,
+      u.email.toLowerCase(),
+      u.passwordHash,
+      u.role === 'developer' ? 'developer' : 'student',
+      u.standard,
+      u.board,
+      u.preferredMode,
+      u.preferredModel || 'auto',
+      u.completedChapterIds,
+      u.quizzesTaken,
+      u.quizScoreSum,
+      u.quizTotalSum,
+      u.questionsAsked,
+      u.streakDays,
+      u.lastActiveDate,
+      Boolean(u.isDemo),
+      u.createdAt,
+      u.updatedAt,
+    ]
+  );
 }
 
-async function ensureDirs(): Promise<void> {
+async function ensurePgSeeded(pool: Pool, force = false): Promise<void> {
+  const key = getDatabaseConfig()?.connectionString || '';
+  if (!key) return;
+  if (!force && seededPoolKey === key) return;
+  if (seedingPromise) return seedingPromise;
+
+  seedingPromise = (async () => {
+    const [{ rows: sRows }, { rows: cRows }, { rows: bRows }] = await Promise.all([
+      pool.query<{ count: string }>('SELECT count(*)::text AS count FROM public.students'),
+      pool.query<{ count: string }>('SELECT count(*)::text AS count FROM public.curated_chapters'),
+      pool.query<{ count: string }>('SELECT count(*)::text AS count FROM public.ncert_books'),
+    ]);
+
+    const studentCount = Number(sRows[0]?.count || 0);
+    if (studentCount === 0) {
+      const seed = createSeedDatabase();
+      for (const u of seed.users) {
+        await upsertUserRow(pool, u, true).catch(() => {});
+      }
+      for (const n of seed.savedNotes) {
+        await pool
+          .query(
+            `INSERT INTO public.student_notes (
+              id, user_id, title, subject_slug, standard, chapter_id, chapter_title,
+              mode, content, key_takeaways, flashcards, citations, created_at
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13)
+            ON CONFLICT (id) DO NOTHING`,
+            [
+              n.id,
+              n.userId,
+              n.title,
+              n.subjectSlug,
+              n.standard,
+              n.chapterId ?? null,
+              n.chapterTitle ?? null,
+              n.mode,
+              n.content,
+              n.keyTakeaways,
+              n.flashcards ? JSON.stringify(n.flashcards) : null,
+              n.citations ? JSON.stringify(n.citations) : null,
+              n.createdAt,
+            ]
+          )
+          .catch(() => {});
+      }
+    } else {
+      // Ensure default developer account exists if no developer row is present yet
+      const devCheck = await pool.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM public.students WHERE role = 'developer'`
+      );
+      if (Number(devCheck.rows[0]?.count || 0) === 0) {
+        await upsertUserRow(pool, createSeedDevUser(), true).catch(() => {});
+      }
+    }
+
+    if (Number(cRows[0]?.count || 0) === 0 && CURATED_CHAPTERS.length > 0) {
+      for (const ch of CURATED_CHAPTERS) {
+        await pool.query(
+          `INSERT INTO public.curated_chapters (
+            id, standard, subject_slug, chapter_number, title, book_title,
+            summary, page_range, estimated_minutes, chunk_count, tags
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+          ON CONFLICT (id) DO NOTHING`,
+          [
+            ch.id,
+            ch.standard,
+            ch.subjectSlug,
+            ch.chapterNumber,
+            ch.title,
+            ch.bookTitle,
+            ch.summary,
+            ch.pageRange,
+            ch.estimatedMinutes,
+            ch.sections.length,
+            ch.tags,
+          ]
+        );
+      }
+    }
+
+    if (Number(bRows[0]?.count || 0) === 0 && NCERT_CATALOG.length > 0) {
+      const payload = JSON.stringify(
+        NCERT_CATALOG.map((b) => ({
+          code: b.code,
+          standard: b.standard,
+          subject_slug: b.subjectSlug,
+          ncert_subject: b.ncertSubject,
+          title: b.title,
+          medium: b.medium,
+          edition: b.edition,
+          stream: b.stream ?? null,
+          part: b.part ?? null,
+          chapter_count: b.chapterCount,
+          textbook_url: b.textbookUrl,
+          zip_url: b.zipUrl,
+        }))
+      );
+      await pool.query(
+        `INSERT INTO public.ncert_books (
+          code, standard, subject_slug, ncert_subject, title, medium, edition,
+          stream, part, chapter_count, textbook_url, zip_url
+        )
+        SELECT
+          (x->>'code'),
+          (x->>'standard')::smallint,
+          (x->>'subject_slug'),
+          (x->>'ncert_subject'),
+          (x->>'title'),
+          (x->>'medium'),
+          (x->>'edition'),
+          NULLIF(x->>'stream', ''),
+          CASE WHEN x->>'part' ~ '^[0-9]+$' THEN (x->>'part')::smallint ELSE NULL END,
+          COALESCE((x->>'chapter_count')::integer, 0),
+          (x->>'textbook_url'),
+          (x->>'zip_url')
+        FROM jsonb_array_elements($1::jsonb) AS x
+        ON CONFLICT (code) DO NOTHING`,
+        [payload]
+      );
+    }
+
+    seededPoolKey = key;
+  })().finally(() => {
+    seedingPromise = null;
+  });
+
+  return seedingPromise;
+}
+
+export async function runAutoSetupSeed(): Promise<{ ok: boolean; error?: string }> {
+  const res = await withPg(
+    async (pool) => {
+      await ensurePgSeeded(pool, true);
+      return true;
+    },
+    { force: true }
+  );
+  return res.ok ? { ok: true } : { ok: false, error: res.error };
+}
+
+async function ensureLocalDirs(): Promise<void> {
   await fs.mkdir(DATA_DIR, { recursive: true });
   await fs.mkdir(UPLOADS_DIR, { recursive: true });
 }
 
-async function readLocalDbUnsafe(): Promise<DatabaseSchema> {
-  await ensureDirs();
+async function readLocalDb(): Promise<DatabaseSchema> {
+  await ensureLocalDirs();
   try {
-    const stat = await fs.stat(DB_PATH);
+    const stat = await fs.stat(LOCAL_DB_PATH);
     if (cachedLocalDb && stat.mtimeMs === cachedLocalDbMtimeMs) {
       return cachedLocalDb;
     }
-    const raw = await fs.readFile(DB_PATH, 'utf-8');
+    const raw = await fs.readFile(LOCAL_DB_PATH, 'utf8');
     const parsed = JSON.parse(raw) as DatabaseSchema;
-    if (!parsed || !Array.isArray(parsed.users)) throw new Error('Invalid DB file');
-    // Normalize roles and ensure default developer console account exists without touching student records
-    let dirty = false;
-    for (const u of parsed.users) {
-      if (!u.role) {
-        u.role = isConfiguredDeveloperEmail(u.email) ? 'developer' : 'student';
-        dirty = true;
-      } else if (isConfiguredDeveloperEmail(u.email) && u.role !== 'developer') {
-        u.role = 'developer';
-        dirty = true;
-      }
-    }
-    if (!parsed.users.some((u) => u.email.toLowerCase() === 'dev@bookspark.edu')) {
+    if (!Array.isArray(parsed.users)) throw new Error('Invalid local DB');
+    // Ensure demo developer exists in existing local files
+    if (!parsed.users.some((u) => u.email.toLowerCase() === 'dev@bookspark.edu' || u.role === 'developer')) {
       parsed.users.push(createSeedDevUser());
-      dirty = true;
     }
     cachedLocalDb = parsed;
     cachedLocalDbMtimeMs = stat.mtimeMs;
-    if (dirty) {
-      await writeLocalDbUnsafe(parsed);
-    }
     return parsed;
   } catch {
     const seed = createSeedDatabase();
-    await writeLocalDbUnsafe(seed);
+    await writeLocalDb(seed);
     return seed;
   }
 }
 
-async function writeLocalDbUnsafe(db: DatabaseSchema): Promise<void> {
-  await ensureDirs();
-  const tmpPath = `${DB_PATH}.${crypto.randomBytes(6).toString('hex')}.tmp`;
-  await fs.writeFile(tmpPath, JSON.stringify(db, null, 2), 'utf-8');
-  await fs.rename(tmpPath, DB_PATH);
-  cachedLocalDb = db;
+async function writeLocalDb(db: DatabaseSchema): Promise<void> {
+  await ensureLocalDirs();
+  const tmp = `${LOCAL_DB_PATH}.${crypto.randomUUID()}.tmp`;
+  await fs.writeFile(tmp, JSON.stringify(db, null, 2), 'utf8');
+  await fs.rename(tmp, LOCAL_DB_PATH);
   try {
-    const stat = await fs.stat(DB_PATH);
+    const stat = await fs.stat(LOCAL_DB_PATH);
+    cachedLocalDb = db;
     cachedLocalDbMtimeMs = stat.mtimeMs;
   } catch {
-    cachedLocalDbMtimeMs = Date.now();
+    cachedLocalDb = db;
   }
 }
 
-async function withDbWrite<T>(mutator: (db: DatabaseSchema) => Promise<T> | T): Promise<T> {
+async function withDbRead<T>(fn: (db: DatabaseSchema) => T | Promise<T>): Promise<T> {
+  const db = await readLocalDb();
+  return fn(db);
+}
+
+async function withDbWrite<T>(fn: (db: DatabaseSchema) => T | Promise<T>): Promise<T> {
   const task = writeQueue.then(async () => {
-    const db = await readLocalDbUnsafe();
-    const result = await mutator(db);
-    await writeLocalDbUnsafe(db);
+    const db = await readLocalDb();
+    const result = await fn(db);
+    await writeLocalDb(db);
     return result;
   });
-  writeQueue = task.catch(() => undefined);
+  writeQueue = task.catch(() => {});
   return task;
-}
-
-async function withDbRead<T>(reader: (db: DatabaseSchema) => Promise<T> | T): Promise<T> {
-  await writeQueue.catch(() => undefined);
-  const db = await readLocalDbUnsafe();
-  return reader(db);
-}
-
-function updateStreak(user: User): void {
-  const today = todayDateString();
-  if (user.lastActiveDate === today) return;
-  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-  user.streakDays = user.lastActiveDate === yesterday ? user.streakDays + 1 : 1;
-  user.lastActiveDate = today;
-}
-
-// ===================== DIAGNOSTICS =====================
-
-export async function probeSupabaseConnection(force = false): Promise<{
-  configured: boolean;
-  live: boolean;
-  projectRef?: string;
-  error?: string;
-  errorKind?: SupabaseErrorKind;
-  hint?: string;
-  lastCheckedAt?: string;
-  nextRetryAt?: string;
-}> {
-  const configured = isSupabaseServiceConfigured();
-  if (!configured) return { configured: false, live: false };
-  if (force) resetSupabaseCircuit();
-
-  const existing = getSupabaseConnectivity();
-  const buildHint = (kind?: SupabaseErrorKind, err?: string): string | undefined => {
-    if (kind === 'auth') {
-      return 'Supabase rejected SUPABASE_SERVICE_ROLE_KEY. Copy the fresh service_role key from Project Settings → API.';
-    }
-    if (kind === 'schema') {
-      return 'Required tables are missing. Apply supabase/migrations/001_init.sql and 002_ncert_vector_db.sql in the SQL Editor.';
-    }
-    if (kind === 'maintenance') {
-      return 'Supabase returned HTTP 502/503/504 (temporary maintenance or paused project waking up). Auto-retrying shortly.';
-    }
-    if (kind === 'timeout') {
-      return 'Connection timed out. A paused Supabase free-tier project may need waking in the dashboard, or increase SUPABASE_TIMEOUT_MS.';
-    }
-    if (kind === 'network-blocked') {
-      return `TCP/TLS to Supabase was reset (${err || 'network error'}). In sandboxed previews, outbound HTTPS to *.supabase.co is blocked by the sandbox firewall. Run via "docker compose up --build" locally or deploy to Vercel to connect live.`;
-    }
-    return undefined;
-  };
-
-  if (!force && !shouldAttemptSupabase()) {
-    return {
-      configured: true,
-      live: false,
-      projectRef: existing.projectRef,
-      error: existing.lastError,
-      errorKind: existing.errorKind,
-      hint: buildHint(existing.errorKind, existing.lastError),
-      lastCheckedAt: existing.lastCheckedAt,
-      nextRetryAt: existing.nextRetryAt,
-    };
-  }
-  if (!force && existing.status === 'live') {
-    return {
-      configured: true,
-      live: true,
-      projectRef: existing.projectRef,
-      lastCheckedAt: existing.lastCheckedAt,
-    };
-  }
-
-  try {
-    const baseUrl = getSupabaseUrl()!;
-    const key = getSupabaseServiceRoleKey()!;
-    const res = await fetch(`${baseUrl}/rest/v1/students?select=id&limit=1`, {
-      method: 'GET',
-      headers: { apikey: key, Authorization: `Bearer ${key}`, Accept: 'application/json' },
-      signal: AbortSignal.timeout(Math.max(8000, getSupabaseTimeoutMs())),
-      cache: 'no-store',
-    });
-    if (res.ok) {
-      markSupabaseLive();
-      const updated = getSupabaseConnectivity();
-      return {
-        configured: true,
-        live: true,
-        projectRef: updated.projectRef,
-        lastCheckedAt: updated.lastCheckedAt,
-      };
-    }
-    let detail = '';
-    try {
-      const bodyText = await res.text();
-      if (bodyText) {
-        const parsed = JSON.parse(bodyText) as { message?: string; error?: string; code?: string };
-        detail = parsed.message || parsed.error || parsed.code || '';
-      }
-    } catch {
-      // ignore non-JSON body
-    }
-    const kind = classifySupabaseError(detail, res.status);
-    const suffix = detail ? ` — ${detail.slice(0, 120)}` : '';
-    const reason =
-      res.status === 401 || res.status === 403
-        ? `Invalid API key (HTTP ${res.status})${suffix}`
-        : res.status === 404
-          ? `Missing students table (HTTP 404)${suffix}`
-          : res.status === 503 || res.status === 502 || res.status === 504
-            ? `Supabase temporarily unavailable (HTTP ${res.status})${suffix}`
-            : `HTTP ${res.status}${suffix}`;
-    markSupabaseOffline(reason, kind);
-    const updated = getSupabaseConnectivity();
-    return {
-      configured: true,
-      live: false,
-      projectRef: updated.projectRef,
-      error: reason,
-      errorKind: kind,
-      hint: buildHint(kind, reason),
-      lastCheckedAt: updated.lastCheckedAt,
-      nextRetryAt: updated.nextRetryAt,
-    };
-  } catch (err) {
-    const reason = extractErrorReason(err);
-    const kind = classifySupabaseError(reason);
-    markSupabaseOffline(reason, kind);
-    const updated = getSupabaseConnectivity();
-    return {
-      configured: true,
-      live: false,
-      projectRef: updated.projectRef,
-      error: reason,
-      errorKind: kind,
-      hint: buildHint(kind, reason),
-      lastCheckedAt: updated.lastCheckedAt,
-      nextRetryAt: updated.nextRetryAt,
-    };
-  }
 }
 
 // ===================== USERS =====================
 
 export async function findUserByEmail(email: string): Promise<User | null> {
   const normalized = email.trim().toLowerCase();
-  const sbRes = await trySupabase(async (sb) => {
-    await ensureSupabaseSeeded(sb);
-    const data = assertSbOk(
-      await sb.from('students').select('*').ilike('email', normalized).maybeSingle()
-    ) as StudentRow | null;
-    return data ? rowToUser(data) : null;
+  const pgRes = await withPg(async (pool) => {
+    await ensurePgSeeded(pool);
+    const { rows } = await pool.query<StudentRow>(
+      'SELECT * FROM public.students WHERE lower(email) = $1 LIMIT 1',
+      [normalized]
+    );
+    return rows[0] ? rowToUser(rows[0]) : null;
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
+
   return withDbRead((db) => db.users.find((u) => u.email.toLowerCase() === normalized) ?? null);
 }
 
 export async function findUserById(id: string): Promise<User | null> {
-  const sbRes = await trySupabase(async (sb) => {
-    await ensureSupabaseSeeded(sb);
-    const data = assertSbOk(
-      await sb.from('students').select('*').eq('id', id).maybeSingle()
-    ) as StudentRow | null;
-    return data ? rowToUser(data) : null;
+  const pgRes = await withPg(async (pool) => {
+    await ensurePgSeeded(pool);
+    const { rows } = await pool.query<StudentRow>(
+      'SELECT * FROM public.students WHERE id = $1 LIMIT 1',
+      [id]
+    );
+    return rows[0] ? rowToUser(rows[0]) : null;
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
+
   return withDbRead((db) => db.users.find((u) => u.id === id) ?? null);
 }
 
@@ -780,18 +718,16 @@ export async function createUser(input: {
     lastActiveDate: todayDateString(),
   };
 
-  const sbRes = await trySupabase(async (sb) => {
-    await ensureSupabaseSeeded(sb);
-    const existing = assertSbOk(
-      await sb.from('students').select('id').ilike('email', normalized).maybeSingle()
-    );
-    if (existing) throw new Error('EMAIL_EXISTS');
-    const inserted = assertSbOk(
-      await sb.from('students').insert(userToRow(user)).select('*').single()
-    ) as StudentRow;
-    return rowToUser(inserted);
+  const pgRes = await withPg(async (pool) => {
+    await ensurePgSeeded(pool);
+    const exists = await pool.query('SELECT id FROM public.students WHERE lower(email) = $1 LIMIT 1', [
+      normalized,
+    ]);
+    if (exists.rowCount && exists.rowCount > 0) throw new Error('EMAIL_EXISTS');
+    await upsertUserRow(pool, user, false);
+    return user;
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
 
   return withDbWrite((db) => {
     if (db.users.some((u) => u.email.toLowerCase() === normalized)) {
@@ -819,7 +755,10 @@ export async function ensureUserFromSnapshot(snapshot: {
     name: snapshot.name || 'Student',
     email: restoredEmail,
     passwordHash: hashSeedPassword(crypto.randomBytes(24).toString('hex')),
-    role: isConfiguredDeveloperEmail(restoredEmail) || snapshot.id === 'demo-developer' ? 'developer' : 'student',
+    role:
+      isConfiguredDeveloperEmail(restoredEmail) || snapshot.id === 'demo-developer'
+        ? 'developer'
+        : 'student',
     standard: Math.max(1, Math.min(12, Math.round(snapshot.standard || 8))),
     board: snapshot.board || 'CBSE / NCERT',
     preferredMode: snapshot.preferredMode || 'explain',
@@ -836,17 +775,18 @@ export async function ensureUserFromSnapshot(snapshot: {
     isDemo: snapshot.isDemo,
   };
 
-  const sbRes = await trySupabase(async (sb) => {
-    const existing = assertSbOk(
-      await sb.from('students').select('*').eq('id', snapshot.id).maybeSingle()
-    ) as StudentRow | null;
-    if (existing) return rowToUser(existing);
-    const upserted = assertSbOk(
-      await sb.from('students').upsert(userToRow(restored), { onConflict: 'id' }).select('*').single()
-    ) as StudentRow;
-    return rowToUser(upserted);
+  const pgRes = await withPg(async (pool) => {
+    const existing = await pool.query<StudentRow>('SELECT * FROM public.students WHERE id = $1', [
+      snapshot.id,
+    ]);
+    if (existing.rows[0]) return rowToUser(existing.rows[0]);
+    await upsertUserRow(pool, restored, true);
+    const again = await pool.query<StudentRow>('SELECT * FROM public.students WHERE id = $1', [
+      snapshot.id,
+    ]);
+    return again.rows[0] ? rowToUser(again.rows[0]) : restored;
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
 
   return withDbWrite((db) => {
     const existing = db.users.find((u) => u.id === snapshot.id);
@@ -860,45 +800,7 @@ export async function updateUserProfile(
   userId: string,
   patch: Partial<Pick<User, 'name' | 'standard' | 'board' | 'preferredMode' | 'preferredModel'>>
 ): Promise<User | null> {
-  const sbRes = await trySupabase(async (sb) => {
-    const existing = assertSbOk(
-      await sb.from('students').select('*').eq('id', userId).maybeSingle()
-    ) as StudentRow | null;
-    if (!existing) return null;
-    const user = rowToUser(existing);
-    if (typeof patch.name === 'string' && patch.name.trim()) user.name = patch.name.trim();
-    if (typeof patch.standard === 'number') {
-      user.standard = Math.max(1, Math.min(12, Math.round(patch.standard)));
-    }
-    if (patch.board) user.board = patch.board;
-    if (patch.preferredMode) user.preferredMode = patch.preferredMode;
-    if (patch.preferredModel) user.preferredModel = patch.preferredModel;
-    user.updatedAt = new Date().toISOString();
-    updateStreak(user);
-    const updated = assertSbOk(
-      await sb
-        .from('students')
-        .update({
-          name: user.name,
-          standard: user.standard,
-          board: user.board,
-          preferred_mode: user.preferredMode,
-          preferred_model: user.preferredModel || 'auto',
-          streak_days: user.streakDays,
-          last_active_date: user.lastActiveDate,
-          updated_at: user.updatedAt,
-        })
-        .eq('id', userId)
-        .select('*')
-        .single()
-    ) as StudentRow;
-    return rowToUser(updated);
-  });
-  if (sbRes.ok) return sbRes.data;
-
-  return withDbWrite((db) => {
-    const user = db.users.find((u) => u.id === userId);
-    if (!user) return null;
+  const apply = (user: User): User => {
     if (typeof patch.name === 'string' && patch.name.trim()) user.name = patch.name.trim();
     if (typeof patch.standard === 'number') {
       user.standard = Math.max(1, Math.min(12, Math.round(patch.standard)));
@@ -909,42 +811,43 @@ export async function updateUserProfile(
     user.updatedAt = new Date().toISOString();
     updateStreak(user);
     return user;
+  };
+
+  const pgRes = await withPg(async (pool) => {
+    const { rows } = await pool.query<StudentRow>('SELECT * FROM public.students WHERE id = $1', [
+      userId,
+    ]);
+    if (!rows[0]) return null;
+    const user = apply(rowToUser(rows[0]));
+    await pool.query(
+      `UPDATE public.students
+       SET name=$2, standard=$3, board=$4, preferred_mode=$5, preferred_model=$6,
+           streak_days=$7, last_active_date=$8, updated_at=$9
+       WHERE id=$1`,
+      [
+        user.id,
+        user.name,
+        user.standard,
+        user.board,
+        user.preferredMode,
+        user.preferredModel || 'auto',
+        user.streakDays,
+        user.lastActiveDate,
+        user.updatedAt,
+      ]
+    );
+    return user;
+  });
+  if (pgRes.ok) return pgRes.data;
+
+  return withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    return user ? apply(user) : null;
   });
 }
 
 export async function toggleChapterCompleted(userId: string, chapterId: string): Promise<User | null> {
-  const sbRes = await trySupabase(async (sb) => {
-    const existing = assertSbOk(
-      await sb.from('students').select('*').eq('id', userId).maybeSingle()
-    ) as StudentRow | null;
-    if (!existing) return null;
-    const user = rowToUser(existing);
-    const exists = user.completedChapterIds.includes(chapterId);
-    user.completedChapterIds = exists
-      ? user.completedChapterIds.filter((id) => id !== chapterId)
-      : [...user.completedChapterIds, chapterId];
-    user.updatedAt = new Date().toISOString();
-    updateStreak(user);
-    const updated = assertSbOk(
-      await sb
-        .from('students')
-        .update({
-          completed_chapter_ids: user.completedChapterIds,
-          streak_days: user.streakDays,
-          last_active_date: user.lastActiveDate,
-          updated_at: user.updatedAt,
-        })
-        .eq('id', userId)
-        .select('*')
-        .single()
-    ) as StudentRow;
-    return rowToUser(updated);
-  });
-  if (sbRes.ok) return sbRes.data;
-
-  return withDbWrite((db) => {
-    const user = db.users.find((u) => u.id === userId);
-    if (!user) return null;
+  const apply = (user: User): User => {
     const exists = user.completedChapterIds.includes(chapterId);
     user.completedChapterIds = exists
       ? user.completedChapterIds.filter((id) => id !== chapterId)
@@ -952,6 +855,27 @@ export async function toggleChapterCompleted(userId: string, chapterId: string):
     user.updatedAt = new Date().toISOString();
     updateStreak(user);
     return user;
+  };
+
+  const pgRes = await withPg(async (pool) => {
+    const { rows } = await pool.query<StudentRow>('SELECT * FROM public.students WHERE id = $1', [
+      userId,
+    ]);
+    if (!rows[0]) return null;
+    const user = apply(rowToUser(rows[0]));
+    await pool.query(
+      `UPDATE public.students
+       SET completed_chapter_ids=$2, streak_days=$3, last_active_date=$4, updated_at=$5
+       WHERE id=$1`,
+      [user.id, user.completedChapterIds, user.streakDays, user.lastActiveDate, user.updatedAt]
+    );
+    return user;
+  });
+  if (pgRes.ok) return pgRes.data;
+
+  return withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    return user ? apply(user) : null;
   });
 }
 
@@ -960,71 +884,64 @@ export async function recordQuizResult(
   score: number,
   total: number
 ): Promise<User | null> {
-  const sbRes = await trySupabase(async (sb) => {
-    const existing = assertSbOk(
-      await sb.from('students').select('*').eq('id', userId).maybeSingle()
-    ) as StudentRow | null;
-    if (!existing) return null;
-    const user = rowToUser(existing);
-    user.quizzesTaken += 1;
-    user.quizScoreSum += Math.max(0, Math.min(total, score));
-    user.quizTotalSum += Math.max(1, total);
-    user.updatedAt = new Date().toISOString();
-    updateStreak(user);
-    const updated = assertSbOk(
-      await sb
-        .from('students')
-        .update({
-          quizzes_taken: user.quizzesTaken,
-          quiz_score_sum: user.quizScoreSum,
-          quiz_total_sum: user.quizTotalSum,
-          streak_days: user.streakDays,
-          last_active_date: user.lastActiveDate,
-          updated_at: user.updatedAt,
-        })
-        .eq('id', userId)
-        .select('*')
-        .single()
-    ) as StudentRow;
-    return rowToUser(updated);
-  });
-  if (sbRes.ok) return sbRes.data;
-
-  return withDbWrite((db) => {
-    const user = db.users.find((u) => u.id === userId);
-    if (!user) return null;
+  const apply = (user: User): User => {
     user.quizzesTaken += 1;
     user.quizScoreSum += Math.max(0, Math.min(total, score));
     user.quizTotalSum += Math.max(1, total);
     user.updatedAt = new Date().toISOString();
     updateStreak(user);
     return user;
+  };
+
+  const pgRes = await withPg(async (pool) => {
+    const { rows } = await pool.query<StudentRow>('SELECT * FROM public.students WHERE id = $1', [
+      userId,
+    ]);
+    if (!rows[0]) return null;
+    const user = apply(rowToUser(rows[0]));
+    await pool.query(
+      `UPDATE public.students
+       SET quizzes_taken=$2, quiz_score_sum=$3, quiz_total_sum=$4,
+           streak_days=$5, last_active_date=$6, updated_at=$7
+       WHERE id=$1`,
+      [
+        user.id,
+        user.quizzesTaken,
+        user.quizScoreSum,
+        user.quizTotalSum,
+        user.streakDays,
+        user.lastActiveDate,
+        user.updatedAt,
+      ]
+    );
+    return user;
+  });
+  if (pgRes.ok) return pgRes.data;
+
+  return withDbWrite((db) => {
+    const user = db.users.find((u) => u.id === userId);
+    return user ? apply(user) : null;
   });
 }
 
 export async function incrementQuestionsAsked(userId: string): Promise<void> {
-  const sbRes = await trySupabase(async (sb) => {
-    const existing = assertSbOk(
-      await sb.from('students').select('*').eq('id', userId).maybeSingle()
-    ) as StudentRow | null;
-    if (!existing) return;
-    const user = rowToUser(existing);
+  const pgRes = await withPg(async (pool) => {
+    const { rows } = await pool.query<StudentRow>('SELECT * FROM public.students WHERE id = $1', [
+      userId,
+    ]);
+    if (!rows[0]) return;
+    const user = rowToUser(rows[0]);
     user.questionsAsked += 1;
     user.updatedAt = new Date().toISOString();
     updateStreak(user);
-    assertSbOk(
-      await sb
-        .from('students')
-        .update({
-          questions_asked: user.questionsAsked,
-          streak_days: user.streakDays,
-          last_active_date: user.lastActiveDate,
-          updated_at: user.updatedAt,
-        })
-        .eq('id', userId)
+    await pool.query(
+      `UPDATE public.students
+       SET questions_asked=$2, streak_days=$3, last_active_date=$4, updated_at=$5
+       WHERE id=$1`,
+      [user.id, user.questionsAsked, user.streakDays, user.lastActiveDate, user.updatedAt]
     );
   });
-  if (sbRes.ok) return;
+  if (pgRes.ok) return;
 
   await withDbWrite((db) => {
     const user = db.users.find((u) => u.id === userId);
@@ -1037,68 +954,21 @@ export async function incrementQuestionsAsked(userId: string): Promise<void> {
 
 // ===================== CHAPTERS =====================
 
-type NcertChapterRow = {
-  id: string;
-  book_code: string;
-  standard: number;
-  subject_slug: string;
-  chapter_number: number;
-  title: string;
-  book_title: string;
-  summary: string;
-  estimated_minutes: number;
-  page_range: string;
-  difficulty: string;
-  tags: string[] | null;
-  sections: TextbookChapter['sections'];
-  source_url: string | null;
-  file_name: string | null;
-  created_at: string;
-};
-
-function rowToNcertChapter(r: NcertChapterRow): TextbookChapter {
-  return {
-    id: r.id,
-    bookCode: r.book_code,
-    standard: Number(r.standard),
-    subjectSlug: r.subject_slug as SubjectSlug,
-    chapterNumber: Number(r.chapter_number) || 1,
-    title: r.title,
-    bookTitle: r.book_title,
-    summary: r.summary || '',
-    estimatedMinutes: Number(r.estimated_minutes) || 12,
-    pageRange: r.page_range || 'p. 1',
-    difficulty: (r.difficulty as TextbookChapter['difficulty']) || 'Core',
-    tags: Array.isArray(r.tags) ? r.tags : [],
-    sections: Array.isArray(r.sections) ? r.sections : [],
-    source: 'ncert',
-    sourceKind: 'ncert',
-    sourceUrl: r.source_url || undefined,
-    fileName: r.file_name || undefined,
-    createdAt: r.created_at,
-  };
-}
-
-async function getIngestedNcertChapters(sb: SupabaseClient): Promise<TextbookChapter[]> {
+async function getIngestedNcertChapters(pool: Pool): Promise<TextbookChapter[]> {
   const now = Date.now();
   if (cachedNcertChaptersAt > 0 && now - cachedNcertChaptersAt < 60_000) {
     return cachedNcertChapters;
   }
   try {
-    const res = await sb
-      .from('ncert_chapters')
-      .select('*')
-      .order('standard', { ascending: true })
-      .order('book_code', { ascending: true })
-      .order('chapter_number', { ascending: true })
-      .limit(2000);
-    if (!res.error && Array.isArray(res.data)) {
-      cachedNcertChapters = (res.data as NcertChapterRow[]).map(rowToNcertChapter);
-      cachedNcertChaptersAt = now;
-      return cachedNcertChapters;
-    }
+    const { rows } = await pool.query<NcertChapterRow>(
+      `SELECT * FROM public.ncert_chapters
+       ORDER BY standard ASC, book_code ASC, chapter_number ASC
+       LIMIT 2000`
+    );
+    cachedNcertChapters = rows.map(rowToNcertChapter);
+    cachedNcertChaptersAt = now;
   } catch {
-    // Non-fatal: table may be empty or not migrated yet
+    // Non-fatal
   }
   return cachedNcertChapters;
 }
@@ -1108,67 +978,73 @@ export function invalidateNcertChaptersCache(): void {
 }
 
 export async function getAllChaptersForUser(userId: string): Promise<TextbookChapter[]> {
-  const sbRes = await trySupabase(async (sb) => {
+  const pgRes = await withPg(async (pool) => {
     const [uploadedRes, ncert] = await Promise.all([
-      sb
-        .from('student_chapters')
-        .select('*')
-        .eq('uploaded_by', userId)
-        .order('created_at', { ascending: false }),
-      getIngestedNcertChapters(sb),
+      pool.query<ChapterRow>(
+        'SELECT * FROM public.student_chapters WHERE uploaded_by = $1 ORDER BY created_at DESC',
+        [userId]
+      ),
+      getIngestedNcertChapters(pool),
     ]);
-    const rows = assertSbOk(uploadedRes) as ChapterRow[];
-    return [...CURATED_CHAPTERS, ...ncert, ...rows.map(rowToChapter)];
+    return [...uploadedRes.rows.map(rowToChapter), ...ncert, ...CURATED_CHAPTERS];
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
 
   return withDbRead((db) => {
     const mine = db.uploadedChapters.filter((c) => c.uploadedBy === userId);
-    return [...CURATED_CHAPTERS, ...mine];
+    return [...mine, ...CURATED_CHAPTERS];
   });
 }
 
 export async function getChapterById(
-  userId: string,
-  chapterId: string
+  chapterId: string,
+  userId?: string
 ): Promise<TextbookChapter | null> {
   const curated = CURATED_CHAPTERS.find((c) => c.id === chapterId);
   if (curated) return curated;
-  const all = await getAllChaptersForUser(userId);
-  return all.find((c) => c.id === chapterId) ?? null;
+  if (userId) {
+    const all = await getAllChaptersForUser(userId);
+    return all.find((c) => c.id === chapterId) ?? null;
+  }
+  return null;
 }
 
 export async function addUploadedChapter(chapter: TextbookChapter): Promise<TextbookChapter> {
-  const sbRes = await trySupabase(async (sb) => {
-    const inserted = assertSbOk(
-      await sb
-        .from('student_chapters')
-        .insert({
-          id: chapter.id,
-          uploaded_by: chapter.uploadedBy,
-          standard: chapter.standard,
-          subject_slug: chapter.subjectSlug,
-          chapter_number: chapter.chapterNumber,
-          title: chapter.title,
-          book_title: chapter.bookTitle,
-          summary: chapter.summary,
-          estimated_minutes: chapter.estimatedMinutes,
-          page_range: chapter.pageRange,
-          difficulty: chapter.difficulty,
-          tags: chapter.tags,
-          sections: chapter.sections,
-          source: 'uploaded',
-          source_kind: chapter.sourceKind || 'file',
-          source_url: chapter.sourceUrl ?? null,
-          file_name: chapter.fileName ?? null,
-          created_at: chapter.createdAt,
-        })
-        .select('*')
-        .single()
-    ) as ChapterRow;
-    return rowToChapter(inserted);
+  const pgRes = await withPg(async (pool) => {
+    await pool.query(
+      `INSERT INTO public.student_chapters (
+        id, uploaded_by, standard, subject_slug, chapter_number, title, book_title,
+        summary, estimated_minutes, page_range, difficulty, tags, sections,
+        source, source_kind, source_url, file_name, created_at
+      ) VALUES (
+        $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,'uploaded',$14,$15,$16,$17
+      ) ON CONFLICT (id) DO UPDATE SET
+        title = EXCLUDED.title,
+        sections = EXCLUDED.sections,
+        summary = EXCLUDED.summary`,
+      [
+        chapter.id,
+        chapter.uploadedBy,
+        chapter.standard,
+        chapter.subjectSlug,
+        chapter.chapterNumber,
+        chapter.title,
+        chapter.bookTitle,
+        chapter.summary,
+        chapter.estimatedMinutes,
+        chapter.pageRange,
+        chapter.difficulty,
+        chapter.tags,
+        JSON.stringify(chapter.sections),
+        chapter.sourceKind || 'file',
+        chapter.sourceUrl ?? null,
+        chapter.fileName ?? null,
+        chapter.createdAt,
+      ]
+    );
+    return chapter;
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
 
   return withDbWrite((db) => {
     db.uploadedChapters.unshift(chapter);
@@ -1177,18 +1053,14 @@ export async function addUploadedChapter(chapter: TextbookChapter): Promise<Text
 }
 
 export async function deleteUploadedChapter(userId: string, chapterId: string): Promise<boolean> {
-  const sbRes = await trySupabase(async (sb) => {
-    const deleted = assertSbOk(
-      await sb
-        .from('student_chapters')
-        .delete()
-        .eq('id', chapterId)
-        .eq('uploaded_by', userId)
-        .select('id')
-    ) as Array<{ id: string }>;
-    return deleted.length > 0;
+  const pgRes = await withPg(async (pool) => {
+    const res = await pool.query(
+      'DELETE FROM public.student_chapters WHERE id = $1 AND uploaded_by = $2',
+      [chapterId, userId]
+    );
+    return (res.rowCount ?? 0) > 0;
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
 
   return withDbWrite((db) => {
     const before = db.uploadedChapters.length;
@@ -1202,17 +1074,14 @@ export async function deleteUploadedChapter(userId: string, chapterId: string): 
 // ===================== CONVERSATIONS =====================
 
 export async function listConversations(userId: string): Promise<Conversation[]> {
-  const sbRes = await trySupabase(async (sb) => {
-    const rows = assertSbOk(
-      await sb
-        .from('student_conversations')
-        .select('*')
-        .eq('user_id', userId)
-        .order('updated_at', { ascending: false })
-    ) as ConvRow[];
+  const pgRes = await withPg(async (pool) => {
+    const { rows } = await pool.query<ConvRow>(
+      'SELECT * FROM public.student_conversations WHERE user_id = $1 ORDER BY updated_at DESC',
+      [userId]
+    );
     return rows.map(rowToConv);
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
 
   return withDbRead((db) =>
     db.conversations
@@ -1225,18 +1094,14 @@ export async function getConversation(
   userId: string,
   conversationId: string
 ): Promise<Conversation | null> {
-  const sbRes = await trySupabase(async (sb) => {
-    const row = assertSbOk(
-      await sb
-        .from('student_conversations')
-        .select('*')
-        .eq('id', conversationId)
-        .eq('user_id', userId)
-        .maybeSingle()
-    ) as ConvRow | null;
-    return row ? rowToConv(row) : null;
+  const pgRes = await withPg(async (pool) => {
+    const { rows } = await pool.query<ConvRow>(
+      'SELECT * FROM public.student_conversations WHERE id = $1 AND user_id = $2 LIMIT 1',
+      [conversationId, userId]
+    );
+    return rows[0] ? rowToConv(rows[0]) : null;
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
 
   return withDbRead(
     (db) => db.conversations.find((c) => c.id === conversationId && c.userId === userId) ?? null
@@ -1267,29 +1132,29 @@ export async function createConversation(input: {
     updatedAt: now,
   };
 
-  const sbRes = await trySupabase(async (sb) => {
-    const inserted = assertSbOk(
-      await sb
-        .from('student_conversations')
-        .insert({
-          id: conv.id,
-          user_id: conv.userId,
-          title: conv.title,
-          standard: conv.standard,
-          subject_slug: conv.subjectSlug,
-          chapter_id: conv.chapterId ?? null,
-          chapter_title: conv.chapterTitle ?? null,
-          include_other_standards: conv.includeOtherStandards,
-          messages: conv.messages,
-          created_at: conv.createdAt,
-          updated_at: conv.updatedAt,
-        })
-        .select('*')
-        .single()
-    ) as ConvRow;
-    return rowToConv(inserted);
+  const pgRes = await withPg(async (pool) => {
+    await pool.query(
+      `INSERT INTO public.student_conversations (
+        id, user_id, title, standard, subject_slug, chapter_id, chapter_title,
+        include_other_standards, messages, created_at, updated_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11)`,
+      [
+        conv.id,
+        conv.userId,
+        conv.title,
+        conv.standard,
+        conv.subjectSlug,
+        conv.chapterId ?? null,
+        conv.chapterTitle ?? null,
+        conv.includeOtherStandards,
+        JSON.stringify(conv.messages),
+        conv.createdAt,
+        conv.updatedAt,
+      ]
+    );
+    return conv;
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
 
   return withDbWrite((db) => {
     db.conversations.unshift(conv);
@@ -1299,37 +1164,41 @@ export async function createConversation(input: {
 
 export async function saveConversation(conversation: Conversation): Promise<Conversation> {
   conversation.updatedAt = new Date().toISOString();
-  const sbRes = await trySupabase(async (sb) => {
-    const upserted = assertSbOk(
-      await sb
-        .from('student_conversations')
-        .upsert(
-          {
-            id: conversation.id,
-            user_id: conversation.userId,
-            title: conversation.title,
-            standard: conversation.standard,
-            subject_slug: conversation.subjectSlug,
-            chapter_id: conversation.chapterId ?? null,
-            chapter_title: conversation.chapterTitle ?? null,
-            include_other_standards: conversation.includeOtherStandards,
-            messages: conversation.messages,
-            created_at: conversation.createdAt,
-            updated_at: conversation.updatedAt,
-          },
-          { onConflict: 'id' }
-        )
-        .select('*')
-        .single()
-    ) as ConvRow;
-    return rowToConv(upserted);
+  const pgRes = await withPg(async (pool) => {
+    await pool.query(
+      `INSERT INTO public.student_conversations (
+        id, user_id, title, standard, subject_slug, chapter_id, chapter_title,
+        include_other_standards, messages, created_at, updated_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11)
+      ON CONFLICT (id) DO UPDATE SET
+        title = EXCLUDED.title,
+        standard = EXCLUDED.standard,
+        subject_slug = EXCLUDED.subject_slug,
+        chapter_id = EXCLUDED.chapter_id,
+        chapter_title = EXCLUDED.chapter_title,
+        include_other_standards = EXCLUDED.include_other_standards,
+        messages = EXCLUDED.messages,
+        updated_at = EXCLUDED.updated_at`,
+      [
+        conversation.id,
+        conversation.userId,
+        conversation.title,
+        conversation.standard,
+        conversation.subjectSlug,
+        conversation.chapterId ?? null,
+        conversation.chapterTitle ?? null,
+        conversation.includeOtherStandards,
+        JSON.stringify(conversation.messages),
+        conversation.createdAt,
+        conversation.updatedAt,
+      ]
+    );
+    return conversation;
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
 
   return withDbWrite((db) => {
-    const idx = db.conversations.findIndex(
-      (c) => c.id === conversation.id && c.userId === conversation.userId
-    );
+    const idx = db.conversations.findIndex((c) => c.id === conversation.id);
     if (idx >= 0) db.conversations[idx] = conversation;
     else db.conversations.unshift(conversation);
     return conversation;
@@ -1337,18 +1206,14 @@ export async function saveConversation(conversation: Conversation): Promise<Conv
 }
 
 export async function deleteConversation(userId: string, conversationId: string): Promise<boolean> {
-  const sbRes = await trySupabase(async (sb) => {
-    const deleted = assertSbOk(
-      await sb
-        .from('student_conversations')
-        .delete()
-        .eq('id', conversationId)
-        .eq('user_id', userId)
-        .select('id')
-    ) as Array<{ id: string }>;
-    return deleted.length > 0;
+  const pgRes = await withPg(async (pool) => {
+    const res = await pool.query(
+      'DELETE FROM public.student_conversations WHERE id = $1 AND user_id = $2',
+      [conversationId, userId]
+    );
+    return (res.rowCount ?? 0) > 0;
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
 
   return withDbWrite((db) => {
     const before = db.conversations.length;
@@ -1359,20 +1224,17 @@ export async function deleteConversation(userId: string, conversationId: string)
   });
 }
 
-// ===================== SAVED NOTES =====================
+// ===================== NOTES =====================
 
 export async function listSavedNotes(userId: string): Promise<SavedNote[]> {
-  const sbRes = await trySupabase(async (sb) => {
-    const rows = assertSbOk(
-      await sb
-        .from('student_notes')
-        .select('*')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-    ) as NoteRow[];
+  const pgRes = await withPg(async (pool) => {
+    const { rows } = await pool.query<NoteRow>(
+      'SELECT * FROM public.student_notes WHERE user_id = $1 ORDER BY created_at DESC',
+      [userId]
+    );
     return rows.map(rowToNote);
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
 
   return withDbRead((db) =>
     db.savedNotes
@@ -1390,31 +1252,31 @@ export async function createSavedNote(
     createdAt: new Date().toISOString(),
   };
 
-  const sbRes = await trySupabase(async (sb) => {
-    const inserted = assertSbOk(
-      await sb
-        .from('student_notes')
-        .insert({
-          id: created.id,
-          user_id: created.userId,
-          title: created.title,
-          subject_slug: created.subjectSlug,
-          standard: created.standard,
-          chapter_id: created.chapterId ?? null,
-          chapter_title: created.chapterTitle ?? null,
-          mode: created.mode,
-          content: created.content,
-          key_takeaways: created.keyTakeaways,
-          flashcards: created.flashcards ?? null,
-          citations: created.citations ?? null,
-          created_at: created.createdAt,
-        })
-        .select('*')
-        .single()
-    ) as NoteRow;
-    return rowToNote(inserted);
+  const pgRes = await withPg(async (pool) => {
+    await pool.query(
+      `INSERT INTO public.student_notes (
+        id, user_id, title, subject_slug, standard, chapter_id, chapter_title,
+        mode, content, key_takeaways, flashcards, citations, created_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13)`,
+      [
+        created.id,
+        created.userId,
+        created.title,
+        created.subjectSlug,
+        created.standard,
+        created.chapterId ?? null,
+        created.chapterTitle ?? null,
+        created.mode,
+        created.content,
+        created.keyTakeaways,
+        created.flashcards ? JSON.stringify(created.flashcards) : null,
+        created.citations ? JSON.stringify(created.citations) : null,
+        created.createdAt,
+      ]
+    );
+    return created;
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
 
   return withDbWrite((db) => {
     db.savedNotes.unshift(created);
@@ -1423,18 +1285,14 @@ export async function createSavedNote(
 }
 
 export async function deleteSavedNote(userId: string, noteId: string): Promise<boolean> {
-  const sbRes = await trySupabase(async (sb) => {
-    const deleted = assertSbOk(
-      await sb
-        .from('student_notes')
-        .delete()
-        .eq('id', noteId)
-        .eq('user_id', userId)
-        .select('id')
-    ) as Array<{ id: string }>;
-    return deleted.length > 0;
+  const pgRes = await withPg(async (pool) => {
+    const res = await pool.query(
+      'DELETE FROM public.student_notes WHERE id = $1 AND user_id = $2',
+      [noteId, userId]
+    );
+    return (res.rowCount ?? 0) > 0;
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
 
   return withDbWrite((db) => {
     const before = db.savedNotes.length;
@@ -1443,59 +1301,59 @@ export async function deleteSavedNote(userId: string, noteId: string): Promise<b
   });
 }
 
-// ===================== AGGREGATE COUNTS =====================
+// ===================== ADMIN / DEV =====================
 
 export async function getTotalStudentCount(): Promise<number> {
-  const sbRes = await trySupabase(async (sb) => {
-    const { count, error } = await sb
-      .from('students')
-      .select('id', { count: 'exact', head: true });
-    if (error) throw new Error(error.message);
-    return count ?? 0;
+  const pgRes = await withPg(async (pool) => {
+    await ensurePgSeeded(pool);
+    const { rows } = await pool.query<{ count: string }>(
+      'SELECT count(*)::text AS count FROM public.students'
+    );
+    return Number(rows[0]?.count || 0);
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
+
   return withDbRead((db) => db.users.length);
 }
 
-// ===================== DEVELOPER ADMIN HELPERS =====================
-
 export async function listAllUsersForDev(): Promise<Omit<User, 'passwordHash'>[]> {
-  const sbRes = await trySupabase(async (sb) => {
-    const rows = assertSbOk(
-      await sb.from('students').select('*').order('created_at', { ascending: false })
-    ) as StudentRow[];
+  const pgRes = await withPg(async (pool) => {
+    await ensurePgSeeded(pool);
+    const { rows } = await pool.query<StudentRow>(
+      'SELECT * FROM public.students ORDER BY created_at DESC'
+    );
     return rows.map((r) => {
-      const u = rowToUser(r);
-      const { passwordHash: _pw, ...safe } = u;
-      void _pw;
+      const { passwordHash: _ignored, ...safe } = rowToUser(r);
+      void _ignored;
       return safe;
     });
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
+
   return withDbRead((db) =>
-    db.users.map((u) => {
-      const { passwordHash: _pw, ...safe } = u;
-      void _pw;
-      return safe;
-    })
+    [...db.users]
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .map((u) => {
+        const { passwordHash: _ignored, ...safe } = u;
+        void _ignored;
+        return safe;
+      })
   );
 }
 
 export async function updateUserRole(userId: string, role: UserRole): Promise<boolean> {
   const now = new Date().toISOString();
-  const sbRes = await trySupabase(async (sb) => {
-    const updated = assertSbOk(
-      await sb
-        .from('students')
-        .update({ role, updated_at: now })
-        .eq('id', userId)
-        .select('id')
-    ) as Array<{ id: string }>;
-    return updated.length > 0;
+  const pgRes = await withPg(async (pool) => {
+    const res = await pool.query(
+      'UPDATE public.students SET role = $2, updated_at = $3 WHERE id = $1',
+      [userId, role, now]
+    );
+    return (res.rowCount ?? 0) > 0;
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
+
   return withDbWrite((db) => {
-    const u = db.users.find((x) => x.id === userId);
+    const u = db.users.find((user) => user.id === userId);
     if (!u) return false;
     u.role = role;
     u.updatedAt = now;
@@ -1514,54 +1372,50 @@ export async function getDevDbCounts(): Promise<{
   notes: number;
   textbookChunks: number;
 }> {
-  const sbRes = await trySupabase(async (sb) => {
-    const countOf = async (table: string, filter?: [string, string]) => {
-      let q = sb.from(table).select('*', { count: 'exact', head: true });
-      if (filter) q = q.eq(filter[0], filter[1]);
-      const { count, error } = await q;
-      if (error) throw error;
-      return count ?? 0;
-    };
-    const [
-      students,
-      developers,
-      curatedChapters,
-      ncertBooks,
-      ncertChapters,
-      studentChapters,
-      conversations,
-      notes,
-      textbookChunks,
-    ] = await Promise.all([
-      countOf('students'),
-      countOf('students', ['role', 'developer']),
-      countOf('curated_chapters'),
-      countOf('ncert_books'),
-      countOf('ncert_chapters'),
-      countOf('student_chapters'),
-      countOf('student_conversations'),
-      countOf('student_notes'),
-      countOf('textbook_chunks'),
-    ]);
+  const pgRes = await withPg(async (pool) => {
+    await ensurePgSeeded(pool);
+    const { rows } = await pool.query<{
+      students: string;
+      developers: string;
+      curated_chapters: string;
+      ncert_books: string;
+      ncert_chapters: string;
+      student_chapters: string;
+      conversations: string;
+      notes: string;
+      textbook_chunks: string;
+    }>(`
+      SELECT
+        (SELECT count(*) FROM public.students)::text AS students,
+        (SELECT count(*) FROM public.students WHERE role = 'developer')::text AS developers,
+        (SELECT count(*) FROM public.curated_chapters)::text AS curated_chapters,
+        (SELECT count(*) FROM public.ncert_books)::text AS ncert_books,
+        (SELECT count(*) FROM public.ncert_chapters)::text AS ncert_chapters,
+        (SELECT count(*) FROM public.student_chapters)::text AS student_chapters,
+        (SELECT count(*) FROM public.student_conversations)::text AS conversations,
+        (SELECT count(*) FROM public.student_notes)::text AS notes,
+        (SELECT count(*) FROM public.textbook_chunks)::text AS textbook_chunks
+    `);
+    const r = rows[0];
     return {
-      students,
-      developers,
-      curatedChapters,
-      ncertBooks,
-      ncertChapters,
-      studentChapters,
-      conversations,
-      notes,
-      textbookChunks,
+      students: Number(r?.students || 0),
+      developers: Number(r?.developers || 0),
+      curatedChapters: Number(r?.curated_chapters || 0),
+      ncertBooks: Number(r?.ncert_books || 0),
+      ncertChapters: Number(r?.ncert_chapters || 0),
+      studentChapters: Number(r?.student_chapters || 0),
+      conversations: Number(r?.conversations || 0),
+      notes: Number(r?.notes || 0),
+      textbookChunks: Number(r?.textbook_chunks || 0),
     };
   });
-  if (sbRes.ok) return sbRes.data;
+  if (pgRes.ok) return pgRes.data;
 
   return withDbRead((db) => ({
     students: db.users.length,
-    developers: db.users.filter((u) => u.role === 'developer').length,
+    developers: db.users.filter((u) => u.role === 'developer' || isConfiguredDeveloperEmail(u.email)).length,
     curatedChapters: CURATED_CHAPTERS.length,
-    ncertBooks: 0,
+    ncertBooks: NCERT_CATALOG.length,
     ncertChapters: 0,
     studentChapters: db.uploadedChapters.length,
     conversations: db.conversations.length,

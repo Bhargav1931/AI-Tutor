@@ -1,16 +1,9 @@
 import { tokenize } from './chunker';
-import {
-  getOllamaBaseUrl,
-  getOllamaEmbedModel,
-  getSupabaseServiceRoleKey,
-  getSupabaseUrl,
-  isSupabaseServiceConfigured,
-} from '@/lib/env';
-import { shouldAttemptSupabase } from '@/lib/supabase-status';
+import { getOllamaBaseUrl, getOllamaEmbedModel } from '@/lib/env';
 
 export const EMBEDDING_DIM = 384;
 
-export type EmbeddingProviderId = 'supabase/gte-small' | 'ollama/all-minilm' | 'local/hash-384';
+export type EmbeddingProviderId = 'local/hash-384' | 'ollama/all-minilm';
 
 export interface EmbeddingResult {
   vector: number[];
@@ -20,8 +13,8 @@ export interface EmbeddingResult {
 
 /**
  * 32-bit FNV-1a hash (unsigned). Matches `scripts/ingest-ncert.py`'s `hash384`
- * embedder so local offline vectors and Python-ingested `hash384` vectors share
- * the exact same 384-dimensional cosine space.
+ * embedder so local offline vectors and Python-ingested vectors share the exact
+ * same 384-dimensional cosine space.
  */
 function fnv1a32(str: string, seed = 0x811c9dc5): number {
   let h = seed >>> 0;
@@ -43,10 +36,8 @@ function addHashedFeature(vec: Float32Array, feature: string, weight: number): v
 /**
  * Zero-dependency, deterministic, L2-normalized 384-dim feature-hashed embedding.
  * Combines stemmed word unigrams, word bigrams, and character 4-grams so both
- * exact terms and morphological variants align closely under cosine similarity.
- *
- * Strictly tagged `local/hash-384` so it is NEVER mixed in cosine search with
- * neural transformer vectors (`supabase/gte-small`, `ollama/all-minilm`, etc.).
+ * exact textbook terms and morphological variants align closely under cosine similarity.
+ * Works immediately on Vercel, Docker, Windows, Mac, and Linux with zero API keys.
  */
 export function embedHash384(text: string): number[] {
   const vec = new Float32Array(EMBEDDING_DIM);
@@ -78,18 +69,10 @@ export function embedHash384(text: string): number[] {
   const norm = Math.sqrt(normSq);
   if (norm > 0) {
     for (let i = 0; i < EMBEDDING_DIM; i++) {
-      // Round to 6 decimals to keep JSON/SQL vector payloads compact (~3.5 KB/chunk)
       vec[i] = Math.round((vec[i] / norm) * 1_000_000) / 1_000_000;
     }
   }
   return Array.from(vec);
-}
-
-/**
- * Formats a numeric embedding array as a pgvector literal string `[0.1,-0.2,...]`.
- */
-export function toPgVectorLiteral(vec: number[]): string {
-  return `[${vec.map((n) => (Number.isFinite(n) ? Number(n.toFixed(6)) : 0)).join(',')}]`;
 }
 
 export function cosineSimilarity(a: Float32Array | number[], b: Float32Array | number[]): number {
@@ -108,33 +91,6 @@ export function cosineSimilarity(a: Float32Array | number[], b: Float32Array | n
   return dot / (Math.sqrt(na) * Math.sqrt(nb));
 }
 
-async function embedViaSupabaseEdge(inputs: string[]): Promise<number[][] | null> {
-  if (!isSupabaseServiceConfigured() || !shouldAttemptSupabase()) return null;
-  const baseUrl = getSupabaseUrl()!;
-  const key = getSupabaseServiceRoleKey()!;
-  try {
-    const res = await fetch(`${baseUrl}/functions/v1/embed`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        apikey: key,
-        Authorization: `Bearer ${key}`,
-      },
-      body: JSON.stringify({ input: inputs }),
-      signal: AbortSignal.timeout(4500),
-      cache: 'no-store',
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { embeddings?: number[][] };
-    if (!Array.isArray(data.embeddings) || data.embeddings.length !== inputs.length) return null;
-    if (data.embeddings[0]?.length !== EMBEDDING_DIM) return null;
-    return data.embeddings;
-  } catch {
-    // Do not poison Supabase Postgres connectivity if only the Edge Function times out
-    return null;
-  }
-}
-
 async function embedViaOllama(inputs: string[]): Promise<number[][] | null> {
   const baseUrl = getOllamaBaseUrl();
   if (!baseUrl) return null;
@@ -144,7 +100,7 @@ async function embedViaOllama(inputs: string[]): Promise<number[][] | null> {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, input: inputs }),
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(4000),
       cache: 'no-store',
     });
     if (!res.ok) return null;
@@ -159,18 +115,8 @@ async function embedViaOllama(inputs: string[]): Promise<number[][] | null> {
 
 export function getConfiguredEmbeddingProvider(): EmbeddingProviderId {
   const explicit = process.env.EMBEDDING_PROVIDER?.trim().toLowerCase();
-  if (explicit === 'supabase' || explicit === 'gte-small' || explicit === 'supabase/gte-small') {
-    return 'supabase/gte-small';
-  }
   if (explicit === 'ollama' || explicit === 'ollama/all-minilm') {
     return 'ollama/all-minilm';
-  }
-  if (explicit === 'local' || explicit === 'hash' || explicit === 'local/hash-384') {
-    return 'local/hash-384';
-  }
-  if (process.env.OLLAMA_BASE_URL?.trim()) return 'ollama/all-minilm';
-  if (process.env.USE_SUPABASE_EMBEDDINGS === 'true' && isSupabaseServiceConfigured()) {
-    return 'supabase/gte-small';
   }
   return 'local/hash-384';
 }
@@ -184,10 +130,7 @@ export async function embedTexts(
   }
   const provider = preferred ?? getConfiguredEmbeddingProvider();
 
-  if (provider === 'supabase/gte-small') {
-    const out = await embedViaSupabaseEdge(texts);
-    if (out) return { vectors: out, model: 'supabase/gte-small' };
-  } else if (provider === 'ollama/all-minilm') {
+  if (provider === 'ollama/all-minilm') {
     const out = await embedViaOllama(texts);
     if (out) return { vectors: out, model: 'ollama/all-minilm' };
   }

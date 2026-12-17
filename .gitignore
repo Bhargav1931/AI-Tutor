@@ -14,12 +14,11 @@
 /build
 /dist
 
-# Env files
+# Env & filled secret files (NEVER commit real keys to GitHub — only .env.example & API-KEYS-TEMPLATE.txt)
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env.*
+!.env.example
+API-KEYS-FILLED.txt
 
 # Debug & OS
 npm-debug.log*

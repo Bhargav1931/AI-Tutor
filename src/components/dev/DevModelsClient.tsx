@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Cpu,
+  ExternalLink,
   KeyRound,
   Loader2,
   Save,
@@ -27,27 +28,44 @@ type CloudProvider = Exclude<AIProviderId, 'local-rag' | 'ollama'>;
 
 const PROVIDER_META: Record<
   CloudProvider,
-  { name: string; placeholder: string; hint: string }
+  { name: string; placeholder: string; hint: string; docsUrl: string; envVar: string; badge?: string }
 > = {
+  groq: {
+    name: 'Groq (Free Open-Source Llama)',
+    placeholder: 'gsk_…',
+    hint: 'Easiest way to run Llama 3.3 70B on Vercel — ultra-fast free tier, no Docker or Ollama needed.',
+    docsUrl: 'https://console.groq.com/keys',
+    envVar: 'GROQ_API_KEY',
+    badge: 'Recommended · Free',
+  },
   gemini: {
     name: 'Google Gemini',
     placeholder: 'AIzaSy…',
-    hint: 'Get a free key from Google AI Studio (aistudio.google.com).',
+    hint: 'Free tier with native photo, video, and voice support.',
+    docsUrl: 'https://aistudio.google.com/apikey',
+    envVar: 'GEMINI_API_KEY',
+    badge: 'Free · Multimodal',
   },
   openai: {
     name: 'OpenAI',
     placeholder: 'sk-proj-…',
-    hint: 'Works with GPT-4o mini, GPT-4o, and GPT-4.1.',
+    hint: 'Works with GPT-4o mini, GPT-4o, and Whisper audio.',
+    docsUrl: 'https://platform.openai.com/api-keys',
+    envVar: 'OPENAI_API_KEY',
   },
   anthropic: {
     name: 'Anthropic Claude',
     placeholder: 'sk-ant-…',
-    hint: 'Works with Claude 3.5 Haiku and Claude Sonnet.',
+    hint: 'Works with Claude Sonnet 4.5 and image vision.',
+    docsUrl: 'https://console.anthropic.com/settings/keys',
+    envVar: 'ANTHROPIC_API_KEY',
   },
   openrouter: {
     name: 'OpenRouter',
     placeholder: 'sk-or-v1-…',
     hint: 'Single key for Gemini, Llama, DeepSeek, Qwen, and Claude.',
+    docsUrl: 'https://openrouter.ai/keys',
+    envVar: 'OPENROUTER_API_KEY',
   },
 };
 
@@ -55,6 +73,7 @@ export function DevModelsClient() {
   const { user, setUser, setEngine, engine } = useUser();
   const [providers, setProviders] = useState<ProviderConfigStatus[]>(engine.providers);
   const [inputs, setInputs] = useState<Record<CloudProvider, string>>({
+    groq: '',
     gemini: '',
     openai: '',
     anthropic: '',
@@ -319,12 +338,12 @@ export function DevModelsClient() {
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-white">
-              Ollama — Free Open-Source LLM (No API Key)
+              Optional: Ollama (Local Laptop / Docker Only)
             </h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Runs open-weights models (Llama 3.2 3B, Qwen 2.5 3B) plus{' '}
-              <code className="font-mono">all-minilm</code> 384-dim embeddings locally via Docker.
-              Used automatically in <strong>Auto</strong> mode when no cloud API key is set.
+              <strong>Not needed on Vercel or Render</strong> — use free <strong>Groq</strong> or{' '}
+              <strong>Gemini</strong> below for cloud deploys. Only set this if you run Ollama on
+              your own computer or Docker (<code className="font-mono">--profile ollama</code>).
             </p>
           </div>
           <span
@@ -332,12 +351,10 @@ export function DevModelsClient() {
               'rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold',
               ollama?.live
                 ? 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30'
-                : ollama?.configured
-                  ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30'
-                  : 'bg-slate-800 text-slate-400'
+                : 'bg-slate-800 text-slate-400'
             )}
           >
-            {ollama?.live ? 'ONLINE' : ollama?.configured ? 'OFFLINE' : 'NOT SET'}
+            {ollama?.live ? 'ONLINE' : 'OPTIONAL'}
           </span>
         </div>
 
@@ -422,7 +439,7 @@ export function DevModelsClient() {
             )}
           </div>
           <code className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 font-mono text-[11px] text-emerald-300">
-            docker compose up --build
+            docker compose --profile ollama up --build
           </code>
         </div>
 
@@ -457,8 +474,26 @@ export function DevModelsClient() {
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold text-white">{meta.name}</h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-white">{meta.name}</h3>
+                    {meta.badge && (
+                      <span className="rounded-full bg-sky-500/15 px-2 py-0.5 font-mono text-[10px] text-sky-300">
+                        {meta.badge}
+                      </span>
+                    )}
+                  </div>
                   <p className="mt-0.5 text-[11px] text-slate-400">{meta.hint}</p>
+                  <div className="mt-1 flex items-center gap-3 text-[11px]">
+                    <code className="font-mono text-slate-500">{meta.envVar}</code>
+                    <a
+                      href={meta.docsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-emerald-400 hover:text-emerald-300"
+                    >
+                      Get key <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
                 </div>
                 <span
                   className={cn(
@@ -539,29 +574,23 @@ export function DevModelsClient() {
       {/* Free Open-Source Embeddings */}
       <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
         <h2 className="text-sm font-semibold text-white">
-          Free Open-Source Embedding Models (384 dimensions)
+          Zero-Config Hybrid Search &amp; Embeddings (384 dimensions)
         </h2>
-        <div className="mt-3 grid gap-3 sm:grid-cols-3 text-xs">
-          <div className="rounded-xl border border-slate-800 bg-slate-950 p-3.5">
-            <p className="font-mono font-semibold text-emerald-400">Supabase gte-small</p>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 text-xs">
+          <div className="rounded-xl border border-emerald-500/25 bg-slate-950 p-3.5">
+            <p className="font-mono font-semibold text-emerald-400">local/hash-384 (Default)</p>
             <p className="mt-1 text-slate-400">
-              Built-in <code className="font-mono">Supabase.ai.Session</code> deployed at Edge
-              Function <code className="font-mono">/functions/v1/embed</code>. Zero cost, matches{' '}
-              <code className="font-mono">fastembed BAAI/gte-small</code>.
+              Built-in deterministic 384-dim dense vectors paired with BM25 keyword search (Reciprocal
+              Rank Fusion). Runs everywhere — Vercel, Docker, Windows, Mac, Linux — with zero API keys,
+              no Edge Functions, and no extra extensions.
             </p>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950 p-3.5">
-            <p className="font-mono font-semibold text-sky-400">Ollama all-minilm</p>
+            <p className="font-mono font-semibold text-sky-400">Ollama all-minilm (Optional)</p>
             <p className="mt-1 text-slate-400">
-              100% local via <code className="font-mono">docker-compose.vector.yml</code>. Set{' '}
-              <code className="font-mono">OLLAMA_BASE_URL=http://localhost:11434</code>.
-            </p>
-          </div>
-          <div className="rounded-xl border border-slate-800 bg-slate-950 p-3.5">
-            <p className="font-mono font-semibold text-slate-200">local/hash-384</p>
-            <p className="mt-1 text-slate-400">
-              Zero-dependency deterministic 384-dim feature-hashing vector fallback so the index and
-              hybrid retrieval always work offline.
+              Optional local neural embeddings when running Ollama. Set{' '}
+              <code className="font-mono">EMBEDDING_PROVIDER=ollama</code> and{' '}
+              <code className="font-mono">OLLAMA_BASE_URL=http://127.0.0.1:11434</code>.
             </p>
           </div>
         </div>

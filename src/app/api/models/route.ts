@@ -27,7 +27,7 @@ export async function GET(req: Request) {
 }
 
 const cloudUpdateSchema = z.object({
-  provider: z.enum(['gemini', 'openai', 'anthropic', 'openrouter']),
+  provider: z.enum(['groq', 'gemini', 'openai', 'anthropic', 'openrouter']),
   apiKey: z.string().max(400).nullable(),
 });
 
@@ -88,6 +88,7 @@ export async function POST(req: Request) {
     }
 
     const resolvedKeys = {
+      groq: next.groq || process.env.GROQ_API_KEY?.trim() || undefined,
       gemini: next.gemini || process.env.GEMINI_API_KEY?.trim() || undefined,
       openai: next.openai || process.env.OPENAI_API_KEY?.trim() || undefined,
       anthropic: next.anthropic || process.env.ANTHROPIC_API_KEY?.trim() || undefined,
@@ -96,6 +97,7 @@ export async function POST(req: Request) {
       ollamaChatModel: next.ollamaChatModel || getOllamaChatModel(),
     };
     const sources: Record<CloudProviderKey, 'env' | 'session' | 'none'> = {
+      groq: next.groq ? 'session' : process.env.GROQ_API_KEY?.trim() ? 'env' : 'none',
       gemini: next.gemini ? 'session' : process.env.GEMINI_API_KEY?.trim() ? 'env' : 'none',
       openai: next.openai ? 'session' : process.env.OPENAI_API_KEY?.trim() ? 'env' : 'none',
       anthropic: next.anthropic ? 'session' : process.env.ANTHROPIC_API_KEY?.trim() ? 'env' : 'none',

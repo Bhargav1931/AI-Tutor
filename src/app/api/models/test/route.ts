@@ -6,7 +6,7 @@ import { normalizeOllamaBaseUrl } from '@/lib/env';
 import { probeOllama, testProviderConnection } from '@/lib/rag/llm';
 
 const schema = z.object({
-  provider: z.enum(['gemini', 'openai', 'anthropic', 'openrouter', 'ollama']),
+  provider: z.enum(['groq', 'gemini', 'openai', 'anthropic', 'openrouter', 'ollama']),
   apiKey: z.string().max(400).optional(),
   baseUrl: z.string().max(300).optional(),
   chatModel: z.string().max(120).optional(),
@@ -43,7 +43,7 @@ export async function POST(req: Request) {
             ok: false,
             ollama: status,
             message:
-              'Enter an Ollama Base URL (e.g. http://127.0.0.1:11434) or run "docker compose up --build".',
+              'Enter an Ollama Base URL (e.g. http://127.0.0.1:11434) or use a free Groq / Gemini API key for cloud deployments.',
           },
           { status: 400 }
         );

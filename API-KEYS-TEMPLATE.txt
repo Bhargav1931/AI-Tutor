@@ -1,0 +1,67 @@
+# ==============================================================================
+# BOOKSPARK AI TUTOR — API KEYS & ENVIRONMENT TEMPLATE
+# ==============================================================================
+# HOW TO USE THIS FILE:
+#   1. Replace the empty values after "=" with your own keys (NO quotes, NO spaces
+#      around "=", and remove the leading "# " on optional lines you fill in).
+#   2. ON YOUR COMPUTER: Save a copy of this file named ".env.local" (or ".env")
+#      inside your AI-Tutor folder, then run: npm run dev
+#   3. ON VERCEL: Open your project -> Settings -> Environment Variables, and
+#      copy-paste each KEY and VALUE below, then click Redeploy.
+#   4. SECURITY WARNING: Do NOT upload or commit real API keys to GitHub!
+#      This repository is public, so ".env", ".env.local", and
+#      "API-KEYS-FILLED.txt" are blocked by .gitignore to protect your keys.
+#
+# Full step-by-step instructions (with links): see SETUP-GUIDE.md
+# ==============================================================================
+
+
+# ------------------------------------------------------------------------------
+# 1. APP SECURITY & DEVELOPER LOGIN (Required for production / Vercel)
+# ------------------------------------------------------------------------------
+# Any long random text (32+ characters). You can invent your own sentence/numbers.
+SESSION_SECRET=replace-with-any-random-32-character-secret-string
+
+# Email & password to sign into the Developer Console at /dev/login
+DEVELOPER_EMAILS=dev@bookspark.edu
+DEVELOPER_DEFAULT_PASSWORD=dev12345
+
+
+# ------------------------------------------------------------------------------
+# 2. DATABASE — NEON POSTGRES (1 single URL, tables auto-create!)
+# ------------------------------------------------------------------------------
+# Leave commented out to run locally with ZERO database setup (uses .data/).
+# Where to get it (free):
+#   - Easiest on Vercel: Vercel -> Storage -> Create Database -> Neon -> Connect
+#     (Vercel adds DATABASE_URL automatically; you don't even have to paste it!)
+#   - Or direct: https://console.neon.tech -> Create Project -> Copy connection string
+# Also works with Render, Railway, or Supabase Postgres (POSTGRES_URL).
+# DATABASE_URL=postgresql://USER:PASSWORD@HOST/neondb?sslmode=require
+
+
+# ------------------------------------------------------------------------------
+# 3. AI ENGINE — PICK JUST ONE (Optional! Built-in textbook AI works with 0 keys)
+# ------------------------------------------------------------------------------
+
+# OPTION A (Easiest & fastest free Llama 3.3 70B — works on Vercel):
+# Get free key: https://console.groq.com/keys -> Create API Key (starts with gsk_)
+# GROQ_API_KEY=
+
+# OPTION B (Free multimodal — reads photos, videos & voice):
+# Get free key: https://aistudio.google.com/apikey -> Create API Key (starts with AIzaSy)
+# GEMINI_API_KEY=
+
+# OPTION C (Other optional paid/gateway providers — leave commented unless used):
+# OPENAI_API_KEY=
+# ANTHROPIC_API_KEY=
+# OPENROUTER_API_KEY=
+# OPENROUTER_MODEL=google/gemini-2.0-flash-001
+
+
+# ------------------------------------------------------------------------------
+# 4. OPTIONAL: LOCAL OLLAMA (Only if running Ollama on your own PC / Docker)
+# ------------------------------------------------------------------------------
+# Do NOT set this on Vercel (use GROQ_API_KEY or GEMINI_API_KEY above instead).
+# OLLAMA_BASE_URL=http://127.0.0.1:11434
+# OLLAMA_CHAT_MODEL=llama3.2:3b
+# OLLAMA_EMBED_MODEL=all-minilm
