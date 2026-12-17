@@ -6,15 +6,18 @@ import { CURATED_CHAPTERS } from '@/data/textbooks';
 import { NCERT_CATALOG } from '@/data/ncert-catalog';
 import {
   getAllNcertChapters,
+  getNcertChapterByCuratedId,
   getNcertChapterById,
   NCERT_TOTAL_CHAPTERS,
   ncertEntryToTextbookChapter,
 } from '@/data/ncert-chapters';
 import { getDatabaseConfig, withPg } from './db';
 import { isVercelRuntime } from './env';
+import { buildDefaultYouTubeQuery, getCuratedVideosForChapter } from './videos';
 import type {
   AnswerMode,
   BoardType,
+  ChapterStudyPack,
   Conversation,
   DatabaseSchema,
   ModelSelectionId,
@@ -23,6 +26,7 @@ import type {
   TextbookChapter,
   User,
   UserRole,
+  YouTubeVideoItem,
 } from '@/types';
 
 const DATA_DIR = isVercelRuntime()
@@ -476,7 +480,9 @@ async function ensurePgSeeded(pool: Pool, force = false): Promise<void> {
       pool.query<{ count: string; total_ch: string }>(
         'SELECT count(*)::text AS count, COALESCE(SUM(chapter_count), 0)::text AS total_ch FROM public.ncert_books'
       ),
-      pool.query<{ count: string }>('SELECT count(*)::text AS count FROM public.ncert_chapters'),
+      pool.query<{ count: string; missing_yt: string }>(
+        'SELECT count(*)::text AS count, count(*) FILTER (WHERE youtube_query IS NULL)::text AS missing_yt FROM public.ncert_chapters'
+      ),
     ]);
 
     const studentCount = Number(sRows[0]?.count || 0);
@@ -549,6 +555,7 @@ async function ensurePgSeeded(pool: Pool, force = false): Promise<void> {
     const bookCount = Number(bRows[0]?.count || 0);
     const bookChapterSum = Number(bRows[0]?.total_ch || 0);
     const ncertChapterCount = Number(ncRows[0]?.count || 0);
+    const missingYtCount = Number(ncRows[0]?.missing_yt || 0);
 
     if (
       NCERT_CATALOG.length > 0 &&
@@ -610,12 +617,14 @@ async function ensurePgSeeded(pool: Pool, force = false): Promise<void> {
       NCERT_TOTAL_CHAPTERS > 0 &&
       (force ||
         ncertChapterCount !== NCERT_TOTAL_CHAPTERS ||
-        bookChapterSum !== NCERT_TOTAL_CHAPTERS)
+        bookChapterSum !== NCERT_TOTAL_CHAPTERS ||
+        missingYtCount > 0)
     ) {
       const allEntries = getAllNcertChapters();
       const chPayload = JSON.stringify(
         allEntries.map((entry) => {
           const shell = ncertEntryToTextbookChapter(entry);
+          const ytVideos = getCuratedVideosForChapter(entry, 3);
           return {
             id: entry.dbId,
             book_code: entry.bookCode,
@@ -637,17 +646,20 @@ async function ensurePgSeeded(pool: Pool, force = false): Promise<void> {
             portal_url: entry.portalUrl,
             file_name: shell.fileName ?? null,
             curated_chapter_id: entry.curatedChapterId ?? null,
+            youtube_query: buildDefaultYouTubeQuery(entry),
+            youtube_videos: ytVideos,
           };
         })
       );
-      // Upsert public TOC metadata for all 1,196 NCERT chapters while strictly preserving
-      // already-ingested full-text `sections` and `summary` when populated by ingest-ncert.py.
+      // Upsert public TOC metadata + YouTube queries/curated videos for all 1,196 NCERT chapters
+      // while strictly preserving already-ingested `sections`, cached `study_pack`, and pinned/cached videos.
       await pool.query(
         `INSERT INTO public.ncert_chapters (
           id, book_code, standard, subject_slug, chapter_number, file_index,
           title, book_title, unit, label_kind, is_titled, summary,
           estimated_minutes, page_range, difficulty, tags, sections,
-          source_url, portal_url, file_name, curated_chapter_id, content_status
+          source_url, portal_url, file_name, curated_chapter_id, content_status,
+          youtube_query, youtube_videos
         )
         SELECT
           (x->>'id'),
@@ -671,7 +683,9 @@ async function ensurePgSeeded(pool: Pool, force = false): Promise<void> {
           NULLIF(x->>'portal_url', ''),
           NULLIF(x->>'file_name', ''),
           NULLIF(x->>'curated_chapter_id', ''),
-          'catalog_only'
+          'catalog_only',
+          NULLIF(x->>'youtube_query', ''),
+          COALESCE(x->'youtube_videos', '[]'::jsonb)
         FROM jsonb_array_elements($1::jsonb) AS x
         ON CONFLICT (id) DO UPDATE SET
           book_code = EXCLUDED.book_code,
@@ -699,6 +713,12 @@ async function ensurePgSeeded(pool: Pool, force = false): Promise<void> {
           content_status = CASE
             WHEN jsonb_array_length(public.ncert_chapters.sections) > 0 THEN 'indexed'
             ELSE 'catalog_only'
+          END,
+          youtube_query = COALESCE(public.ncert_chapters.youtube_query, EXCLUDED.youtube_query),
+          youtube_videos = CASE
+            WHEN jsonb_array_length(COALESCE(public.ncert_chapters.youtube_videos, '[]'::jsonb)) > 0
+              THEN public.ncert_chapters.youtube_videos
+            ELSE EXCLUDED.youtube_videos
           END,
           updated_at = now()`,
         [chPayload]
@@ -1138,20 +1158,36 @@ export async function getChapterById(
   chapterId: string
 ): Promise<TextbookChapter | null> {
   const curated = CURATED_CHAPTERS.find((c) => c.id === chapterId);
-  if (curated) return curated;
+  if (curated) {
+    const linked = getNcertChapterByCuratedId(curated.id);
+    if (linked && !curated.sourceUrl) {
+      return { ...curated, sourceUrl: linked.pdfUrl, bookCode: linked.bookCode };
+    }
+    return curated;
+  }
 
   const all = userId ? await getAllChaptersForUser(userId) : [];
   const exact = all.find((c) => c.id === chapterId);
   if (exact) return exact;
 
   // Resolve official NCERT catalog chapter IDs (`ncert-jesc1-ch01` or `jesc1-01`).
-  // If the student already imported or ingested that exact chapter, return it first.
+  // Prefer an imported/ingested copy first, then any linked full curated guide.
   const entry = getNcertChapterById(chapterId);
   if (entry) {
     const imported = all.find(
       (c) => c.id === entry.dbId || (c.sourceUrl && c.sourceUrl === entry.pdfUrl)
     );
     if (imported) return imported;
+    if (entry.curatedChapterId) {
+      const linkedCurated = CURATED_CHAPTERS.find((c) => c.id === entry.curatedChapterId);
+      if (linkedCurated) {
+        return {
+          ...linkedCurated,
+          sourceUrl: linkedCurated.sourceUrl || entry.pdfUrl,
+          bookCode: entry.bookCode,
+        };
+      }
+    }
     return ncertEntryToTextbookChapter(entry);
   }
   return null;
@@ -1571,3 +1607,153 @@ export async function getDevDbCounts(): Promise<{
     textbookChunks: 0,
   }));
 }
+
+// ============================================================================
+// Chapter Study Packs & Saved/Pinned YouTube Videos (PG + .data local fallback)
+// ============================================================================
+
+interface ChapterExtrasFile {
+  studyPacks: Record<string, ChapterStudyPack>;
+  videos: Record<string, YouTubeVideoItem[]>;
+}
+
+const CHAPTER_EXTRAS_PATH = path.join(DATA_DIR, 'chapter-extras.json');
+let extrasWriteQueue: Promise<unknown> = Promise.resolve();
+
+function resolveCanonicalNcertId(chapterId: string): string | null {
+  const direct = getNcertChapterById(chapterId);
+  if (direct) return direct.dbId;
+  const linked = getNcertChapterByCuratedId(chapterId);
+  if (linked) return linked.dbId;
+  return null;
+}
+
+async function readLocalExtras(): Promise<ChapterExtrasFile> {
+  try {
+    const raw = await fs.readFile(CHAPTER_EXTRAS_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<ChapterExtrasFile>;
+    return {
+      studyPacks: parsed.studyPacks && typeof parsed.studyPacks === 'object' ? parsed.studyPacks : {},
+      videos: parsed.videos && typeof parsed.videos === 'object' ? parsed.videos : {},
+    };
+  } catch {
+    return { studyPacks: {}, videos: {} };
+  }
+}
+
+async function writeLocalExtras(
+  mutator: (data: ChapterExtrasFile) => void
+): Promise<ChapterExtrasFile> {
+  const run = extrasWriteQueue.then(async () => {
+    const data = await readLocalExtras();
+    mutator(data);
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    await fs.writeFile(CHAPTER_EXTRAS_PATH, JSON.stringify(data, null, 2), 'utf8');
+    return data;
+  });
+  extrasWriteQueue = run.catch(() => {});
+  return run;
+}
+
+export async function getChapterStudyPack(
+  chapterId: string
+): Promise<ChapterStudyPack | null> {
+  const ncertId = resolveCanonicalNcertId(chapterId);
+  if (ncertId) {
+    const pgRes = await withPg(async (pool) => {
+      await ensurePgSeeded(pool);
+      const { rows } = await pool.query<{ study_pack: ChapterStudyPack | null }>(
+        'SELECT study_pack FROM public.ncert_chapters WHERE id = $1',
+        [ncertId]
+      );
+      return rows[0]?.study_pack ?? null;
+    });
+    if (pgRes.ok && pgRes.data) return pgRes.data;
+  }
+  const local = await readLocalExtras();
+  return local.studyPacks[ncertId ?? chapterId] ?? local.studyPacks[chapterId] ?? null;
+}
+
+export async function saveChapterStudyPack(
+  chapterId: string,
+  pack: ChapterStudyPack
+): Promise<void> {
+  const ncertId = resolveCanonicalNcertId(chapterId);
+  if (ncertId) {
+    const pgRes = await withPg(async (pool) => {
+      await ensurePgSeeded(pool);
+      await pool.query(
+        'UPDATE public.ncert_chapters SET study_pack = $2::jsonb, updated_at = now() WHERE id = $1',
+        [ncertId, JSON.stringify(pack)]
+      );
+    });
+    if (pgRes.ok) return;
+  }
+  await writeLocalExtras((data) => {
+    data.studyPacks[ncertId ?? chapterId] = pack;
+  });
+}
+
+export async function getSavedChapterVideos(
+  chapterId: string
+): Promise<YouTubeVideoItem[]> {
+  const ncertId = resolveCanonicalNcertId(chapterId);
+  if (ncertId) {
+    const pgRes = await withPg(async (pool) => {
+      await ensurePgSeeded(pool);
+      const { rows } = await pool.query<{ youtube_videos: YouTubeVideoItem[] | null }>(
+        'SELECT youtube_videos FROM public.ncert_chapters WHERE id = $1',
+        [ncertId]
+      );
+      return Array.isArray(rows[0]?.youtube_videos) ? rows[0].youtube_videos : [];
+    });
+    if (pgRes.ok && pgRes.data.length > 0) return pgRes.data;
+  }
+  const local = await readLocalExtras();
+  return local.videos[ncertId ?? chapterId] ?? local.videos[chapterId] ?? [];
+}
+
+export async function saveChapterVideos(
+  chapterId: string,
+  videos: YouTubeVideoItem[]
+): Promise<void> {
+  const trimmed = videos.slice(0, 6);
+  const ncertId = resolveCanonicalNcertId(chapterId);
+  if (ncertId) {
+    const pgRes = await withPg(async (pool) => {
+      await ensurePgSeeded(pool);
+      await pool.query(
+        'UPDATE public.ncert_chapters SET youtube_videos = $2::jsonb, updated_at = now() WHERE id = $1',
+        [ncertId, JSON.stringify(trimmed)]
+      );
+    });
+    if (pgRes.ok) return;
+  }
+  await writeLocalExtras((data) => {
+    data.videos[ncertId ?? chapterId] = trimmed;
+  });
+}
+
+export async function pinChapterVideo(
+  chapterId: string,
+  video: YouTubeVideoItem
+): Promise<YouTubeVideoItem[]> {
+  const existing = await getSavedChapterVideos(chapterId);
+  const next: YouTubeVideoItem[] = [
+    { ...video, pinned: true },
+    ...existing.filter((v) => v.videoId !== video.videoId),
+  ].slice(0, 6);
+  await saveChapterVideos(chapterId, next);
+  return next;
+}
+
+export async function removePinnedChapterVideo(
+  chapterId: string,
+  videoId: string
+): Promise<YouTubeVideoItem[]> {
+  const existing = await getSavedChapterVideos(chapterId);
+  const next = existing.filter((v) => v.videoId !== videoId);
+  await saveChapterVideos(chapterId, next);
+  return next;
+}
+

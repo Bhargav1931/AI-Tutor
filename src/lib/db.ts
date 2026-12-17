@@ -402,6 +402,9 @@ const AUTO_SCHEMA_STATEMENTS: string[] = [
   `ALTER TABLE public.ncert_chapters ADD COLUMN IF NOT EXISTS portal_url text`,
   `ALTER TABLE public.ncert_chapters ADD COLUMN IF NOT EXISTS curated_chapter_id text`,
   `ALTER TABLE public.ncert_chapters ADD COLUMN IF NOT EXISTS content_status text NOT NULL DEFAULT 'catalog_only'`,
+  `ALTER TABLE public.ncert_chapters ADD COLUMN IF NOT EXISTS study_pack jsonb`,
+  `ALTER TABLE public.ncert_chapters ADD COLUMN IF NOT EXISTS youtube_query text`,
+  `ALTER TABLE public.ncert_chapters ADD COLUMN IF NOT EXISTS youtube_videos jsonb NOT NULL DEFAULT '[]'::jsonb`,
   `CREATE INDEX IF NOT EXISTS ncert_chapters_scope_idx ON public.ncert_chapters (standard, subject_slug, book_code, chapter_number)`,
 
   `CREATE TABLE IF NOT EXISTS public.textbook_chunks (

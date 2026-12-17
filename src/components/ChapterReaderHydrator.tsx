@@ -3,32 +3,50 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
-import type { TextbookChapter } from '@/types';
+import type { ChapterStudyPack, TextbookChapter } from '@/types';
 import { ChapterReaderClient } from './ChapterReaderClient';
 
-export function ChapterReaderHydrator({ chapterId }: { chapterId: string }) {
+export function ChapterReaderHydrator({
+  chapterId,
+  initialTab,
+}: {
+  chapterId: string;
+  initialTab?: string;
+}) {
   const [chapter, setChapter] = useState<TextbookChapter | null>(null);
+  const [pack, setPack] = useState<ChapterStudyPack | null>(null);
   const [chunkCount, setChunkCount] = useState(0);
   const [missing, setMissing] = useState(false);
 
   useEffect(() => {
-    fetch(`/api/textbooks/${encodeURIComponent(chapterId)}`, { cache: 'no-store' })
-      .then(async (res) => {
-        if (!res.ok) {
-          setMissing(true);
-          return;
-        }
-        const data = (await res.json()) as {
-          chapter?: TextbookChapter & { chunkCount?: number };
-        };
-        if (data.chapter) {
-          setChapter(data.chapter);
-          setChunkCount(data.chapter.chunkCount ?? data.chapter.sections.length);
+    let active = true;
+    Promise.all([
+      fetch(`/api/textbooks/${encodeURIComponent(chapterId)}`, { cache: 'no-store' }).then((r) =>
+        r.ok ? r.json() : null
+      ),
+      fetch(`/api/textbooks/${encodeURIComponent(chapterId)}/study-pack`, {
+        cache: 'no-store',
+      }).then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([chData, packData]) => {
+        if (!active) return;
+        const ch = (chData as { chapter?: TextbookChapter & { chunkCount?: number } } | null)
+          ?.chapter;
+        const sp = (packData as { pack?: ChapterStudyPack } | null)?.pack;
+        if (ch && sp) {
+          setChapter(ch);
+          setPack(sp);
+          setChunkCount(ch.chunkCount ?? ch.sections.length);
         } else {
           setMissing(true);
         }
       })
-      .catch(() => setMissing(true));
+      .catch(() => {
+        if (active) setMissing(true);
+      });
+    return () => {
+      active = false;
+    };
   }, [chapterId]);
 
   if (missing) {
@@ -48,13 +66,21 @@ export function ChapterReaderHydrator({ chapterId }: { chapterId: string }) {
     );
   }
 
-  if (!chapter) {
+  if (!chapter || !pack) {
     return (
       <div className="flex items-center justify-center py-24 text-sm text-ink-muted">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-forest" /> Opening chapter…
+        <Loader2 className="mr-2 h-5 w-5 animate-spin text-forest" /> Opening interactive chapter…
       </div>
     );
   }
 
-  return <ChapterReaderClient chapter={chapter} chunkCount={chunkCount} />;
+  return (
+    <ChapterReaderClient
+      key={chapter.id}
+      chapter={chapter}
+      chunkCount={chunkCount}
+      initialPack={pack}
+      initialTab={initialTab}
+    />
+  );
 }

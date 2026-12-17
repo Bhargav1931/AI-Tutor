@@ -1552,21 +1552,33 @@ export function getNcertChapterDbId(bookCode: string, fileIndex: number): string
 }
 
 let CHAPTER_BY_ID_CACHE: Map<string, NcertChapterEntry> | null = null;
+let CHAPTER_BY_CURATED_CACHE: Map<string, NcertChapterEntry> | null = null;
 
 function getChapterLookup(): Map<string, NcertChapterEntry> {
   if (CHAPTER_BY_ID_CACHE) return CHAPTER_BY_ID_CACHE;
   const map = new Map<string, NcertChapterEntry>();
+  const curatedMap = new Map<string, NcertChapterEntry>();
   for (const ch of getAllNcertChapters()) {
     map.set(ch.id, ch);
     map.set(ch.dbId, ch);
+    if (ch.curatedChapterId && !curatedMap.has(ch.curatedChapterId)) {
+      curatedMap.set(ch.curatedChapterId, ch);
+    }
   }
   CHAPTER_BY_ID_CACHE = map;
+  CHAPTER_BY_CURATED_CACHE = curatedMap;
   return map;
 }
 
 /** Look up an official NCERT chapter by either short ID (`jesc1-01`) or DB ID (`ncert-jesc1-ch01`). */
 export function getNcertChapterById(id: string): NcertChapterEntry | null {
   return getChapterLookup().get(id) ?? null;
+}
+
+/** Look up the linked official NCERT chapter for a curated chapter ID (e.g. `c10-sci-1`). */
+export function getNcertChapterByCuratedId(curatedId: string): NcertChapterEntry | null {
+  getChapterLookup();
+  return CHAPTER_BY_CURATED_CACHE?.get(curatedId) ?? null;
 }
 
 /** Subject slugs that have at least one official NCERT textbook in the given standard. */

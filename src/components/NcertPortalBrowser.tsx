@@ -542,14 +542,20 @@ export function NcertPortalBrowser({
                                 </button>
                               ) : (
                                 <>
-                                  {(importedId || ch.curatedChapterId) && (
-                                    <Link
-                                      href={`/subjects/${ch.subjectSlug}/${importedId ?? ch.curatedChapterId}`}
-                                      className="inline-flex items-center gap-1 rounded-lg bg-forest px-2.5 py-1 font-semibold text-white transition hover:bg-forest-hover"
-                                    >
-                                      <BookOpen className="h-3 w-3" /> Read
-                                    </Link>
-                                  )}
+                                  <Link
+                                    href={`/subjects/${ch.subjectSlug}/${importedId ?? ch.curatedChapterId ?? ch.dbId}`}
+                                    className="inline-flex items-center gap-1 rounded-lg bg-forest px-2.5 py-1 font-semibold text-white transition hover:bg-forest-hover"
+                                  >
+                                    <BookOpen className="h-3 w-3" />{' '}
+                                    {importedId || ch.curatedChapterId ? 'Read' : 'Study'}
+                                  </Link>
+                                  <Link
+                                    href={`/subjects/${ch.subjectSlug}/${importedId ?? ch.curatedChapterId ?? ch.dbId}?tab=videos`}
+                                    title="Watch YouTube lessons for this chapter"
+                                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50/70 px-2 py-1 font-semibold text-red-700 hover:bg-red-100"
+                                  >
+                                    Videos
+                                  </Link>
 
                                   <Link
                                     href={`/board?topic=${encodeURIComponent(

@@ -470,10 +470,13 @@ export interface YouTubeVideoItem {
   minStandard?: number;
   maxStandard?: number;
   verifiedCurated?: boolean;
+  pinned?: boolean;
 }
 
 export interface YouTubeSearchLink {
   label: string;
+  subtitle?: string;
+  kind?: 'oneshot' | 'visual' | 'solutions' | 'search';
   query: string;
   url: string;
 }
@@ -481,8 +484,31 @@ export interface YouTubeSearchLink {
 export interface VideoRecommendationResult {
   topic: string;
   standard: number;
-  source: 'youtube-api' | 'youtube-live' | 'curated' | 'search-only';
+  source: 'youtube-api' | 'youtube-live' | 'curated' | 'db-cached' | 'search-only';
   sourceLabel: string;
   videos: YouTubeVideoItem[];
   searchLinks: YouTubeSearchLink[];
+}
+
+export interface ChapterCheckPrompt {
+  id: string;
+  prompt: string;
+  hint: string;
+}
+
+export interface ChapterStudyPack {
+  chapterId: string;
+  source: 'curated-text' | 'seed' | 'ai' | 'roadmap';
+  engineLabel: string;
+  overview: string;
+  learningGoals: string[];
+  sections: ChapterSection[];
+  keyTerms: KeyTerm[];
+  formulas: string[];
+  steps: StepBlock[];
+  flashcards: FlashcardItem[];
+  quiz: QuizQuestion[];
+  checkPrompts: ChapterCheckPrompt[];
+  roadmapDiagram?: DiagramSpec;
+  generatedAt: string;
 }

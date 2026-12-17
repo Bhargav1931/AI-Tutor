@@ -4,6 +4,11 @@ import type {
   YouTubeSearchLink,
   YouTubeVideoItem,
 } from '@/types';
+import {
+  getNcertChapterByCuratedId,
+  getNcertChapterById,
+  type NcertChapterEntry,
+} from '@/data/ncert-chapters';
 import { getSubjectMeta } from './subjects';
 
 const VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
@@ -412,10 +417,451 @@ const CURATED_VIDEOS: CuratedVideoSeed[] = [
     channel: '3Blue1Brown',
     duration: '17:05',
     subjects: ['mathematics'],
-    chapterIds: ['c11-math-1', 'c12-math-1'],
+    chapterIds: ['c11-math-1', 'c12-math-1', 'ncert-kemh1-ch12', 'ncert-lemh2-ch01'],
     minStandard: 11,
     maxStandard: 12,
     keywords: ['calculus', 'limits', 'derivative', 'derivatives', 'integral', 'integrals', 'antiderivative'],
+  },
+  // ===== Search-verified NCERT Class 9–12 One-Shot & Animation videos =====
+  {
+    videoId: 'aY5ToaTG56Q',
+    title: 'Chemical Reactions and Equations — One Shot (Animation)',
+    channel: 'NCERT Science Animation',
+    subjects: ['science', 'chemistry'],
+    chapterIds: ['ncert-jesc1-ch01'],
+    minStandard: 9,
+    maxStandard: 11,
+    keywords: ['chemical reactions', 'chemical equations', 'balancing', 'decomposition', 'rancidity', 'corrosion'],
+  },
+  {
+    videoId: 'UahTkaU2A2A',
+    title: 'Chemical Reactions and Equations — Complete Chapter One Shot',
+    channel: 'Physics Wallah Foundation',
+    subjects: ['science', 'chemistry'],
+    chapterIds: ['ncert-jesc1-ch01'],
+    minStandard: 9,
+    maxStandard: 11,
+    keywords: ['chemical reactions', 'chemical equations', 'redox', 'displacement'],
+  },
+  {
+    videoId: 'za1tst48LDc',
+    title: 'Acids, Bases and Salts — Full Chapter (Animation)',
+    channel: 'Sunlike Study',
+    subjects: ['science', 'chemistry'],
+    chapterIds: ['ncert-jesc1-ch02'],
+    minStandard: 7,
+    maxStandard: 11,
+    keywords: ['acids', 'bases', 'salts', 'ph scale', 'neutralisation', 'baking soda', 'plaster of paris'],
+  },
+  {
+    videoId: '_cWcJ-SS4Ks',
+    title: 'Acids, Bases and Salts — Complete Chapter One Shot',
+    channel: 'CBSE Class 10 Science',
+    subjects: ['science', 'chemistry'],
+    chapterIds: ['ncert-jesc1-ch02'],
+    minStandard: 9,
+    maxStandard: 11,
+    keywords: ['acids', 'bases', 'salts', 'acidic', 'basic'],
+  },
+  {
+    videoId: '06wUfoc7xmA',
+    title: 'Metals and Non-metals — Reactions with Water and Acids',
+    channel: 'CBSE Class 10 Science',
+    subjects: ['science', 'chemistry'],
+    chapterIds: ['ncert-jesc1-ch03'],
+    minStandard: 8,
+    maxStandard: 11,
+    keywords: ['metals', 'non-metals', 'nonmetals', 'reactivity series', 'metallurgy'],
+  },
+  {
+    videoId: 't4uQ27-gRlo',
+    title: 'Carbon and Its Compounds — Complete NCERT One Shot',
+    channel: 'Physics Wallah Foundation',
+    subjects: ['science', 'chemistry'],
+    chapterIds: ['ncert-jesc1-ch04'],
+    minStandard: 9,
+    maxStandard: 11,
+    keywords: ['carbon', 'carbon and its compounds', 'catenation', 'hydrocarbons', 'ethanol', 'soap', 'micelle'],
+  },
+  {
+    videoId: '1QNfrqfIREg',
+    title: 'Carbon and Its Compounds — Class 10 One Shot',
+    channel: 'CBSE Class 10 Chemistry',
+    subjects: ['science', 'chemistry'],
+    chapterIds: ['ncert-jesc1-ch04'],
+    minStandard: 9,
+    maxStandard: 11,
+    keywords: ['carbon and its compounds', 'homologous series', 'esterification'],
+  },
+  {
+    videoId: 'LOMd_mPtJAw',
+    title: 'Control and Coordination — Full Chapter (Animation)',
+    channel: 'NCERT Science Animation',
+    subjects: ['science', 'biology'],
+    chapterIds: ['ncert-jesc1-ch06'],
+    minStandard: 9,
+    maxStandard: 12,
+    keywords: ['control and coordination', 'neuron', 'reflex arc', 'hormones', 'phototropism', 'nervous system'],
+  },
+  {
+    videoId: 'e8AXlaI0E68',
+    title: 'How Do Organisms Reproduce — Full Chapter (Animation)',
+    channel: 'NCERT Science Animation',
+    subjects: ['science', 'biology'],
+    chapterIds: ['ncert-jesc1-ch07'],
+    minStandard: 8,
+    maxStandard: 11,
+    keywords: ['organisms reproduce', 'reproduction', 'pollination', 'binary fission', 'budding', 'asexual'],
+  },
+  {
+    videoId: '8EllKOADoMI',
+    title: 'Heredity Class 10 — Mendel & Punnett Square (Animation)',
+    channel: 'NCERT Biology Animation',
+    subjects: ['science', 'biology'],
+    chapterIds: ['ncert-jesc1-ch08', 'ncert-lebo1-ch04'],
+    minStandard: 9,
+    maxStandard: 12,
+    keywords: ['heredity', 'mendel', 'inheritance', 'punnett square', 'genetics', 'alleles', 'genotype'],
+  },
+  {
+    videoId: 'uhjIYEnQYl8',
+    title: 'The Human Eye and the Colourful World — Animated One Shot',
+    channel: 'CBSE Class 10 Science',
+    subjects: ['science', 'physics'],
+    chapterIds: ['ncert-jesc1-ch10'],
+    minStandard: 8,
+    maxStandard: 11,
+    keywords: ['human eye', 'colourful world', 'myopia', 'hypermetropia', 'prism', 'dispersion', 'scattering'],
+  },
+  {
+    videoId: '9L5U98MZX0Q',
+    title: 'Human Eye and the Colourful World — 20 Min One Shot',
+    channel: 'Learn with Ranjan',
+    subjects: ['science', 'physics'],
+    chapterIds: ['ncert-jesc1-ch10'],
+    minStandard: 9,
+    maxStandard: 11,
+    keywords: ['human eye', 'colourful world', 'refraction through prism'],
+  },
+  {
+    videoId: 'kOKPBGdush4',
+    title: 'Magnetic Effects of Electric Current — Animated One Shot',
+    channel: 'CBSE Class 10 Science',
+    subjects: ['science', 'physics'],
+    chapterIds: ['ncert-jesc1-ch12'],
+    minStandard: 9,
+    maxStandard: 11,
+    keywords: ['magnetic effects', 'electromagnet', 'solenoid', 'fleming', 'electric current'],
+  },
+  {
+    videoId: 'UL9PXLW4AzY',
+    title: 'Magnetic Effects of Electric Current — NCERT Questions Solved',
+    channel: 'CBSE Class 10 Science',
+    subjects: ['science', 'physics'],
+    chapterIds: ['ncert-jesc1-ch12'],
+    minStandard: 9,
+    maxStandard: 11,
+    keywords: ['magnetic effects of electric current', 'domestic electric circuit'],
+  },
+  {
+    videoId: 'b9glPvxRO10',
+    title: 'Matter in Our Surroundings — Full Chapter (Animation)',
+    channel: 'Sunlike Study',
+    subjects: ['science', 'chemistry'],
+    chapterIds: ['ncert-iesc1-ch01'],
+    minStandard: 7,
+    maxStandard: 10,
+    keywords: ['matter in our surroundings', 'states of matter', 'sublimation', 'latent heat', 'evaporation'],
+  },
+  {
+    videoId: 'oIcDcVMgZf8',
+    title: 'Matter in Our Surroundings — Explained in 12 Minutes',
+    channel: 'Class 9 Science Made Easy',
+    subjects: ['science', 'chemistry'],
+    chapterIds: ['ncert-iesc1-ch01'],
+    minStandard: 8,
+    maxStandard: 10,
+    keywords: ['matter in our surroundings', 'particulate nature of matter'],
+  },
+  {
+    videoId: '1XWrBdMYyKE',
+    title: 'Structure of the Atom — NCERT Questions & Explanation',
+    channel: 'Class 9 Science NCERT',
+    subjects: ['science', 'chemistry'],
+    chapterIds: ['ncert-iesc1-ch04', 'ncert-kech1-ch02'],
+    minStandard: 8,
+    maxStandard: 11,
+    keywords: ['structure of the atom', 'structure of atom', 'bohr', 'rutherford', 'isotopes'],
+  },
+  {
+    videoId: 'z6167rYsL4U',
+    title: 'Real Numbers & Polynomials — Class 10 Maths',
+    channel: 'Khan Academy India',
+    subjects: ['mathematics'],
+    chapterIds: ['ncert-jemh1-ch01', 'ncert-jemh1-ch02', 'ncert-iemh1-ch02'],
+    minStandard: 9,
+    maxStandard: 10,
+    keywords: ['real numbers', 'polynomials', 'number systems', 'hcf', 'lcm', 'irrational'],
+  },
+  {
+    videoId: 'EeAUs_yaflk',
+    title: 'Electric Charges and Fields — Electrostatic Induction',
+    channel: 'LearnFatafat',
+    subjects: ['physics'],
+    chapterIds: ['ncert-leph1-ch01'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['electric charges', 'electric charges and fields', 'electrostatic', 'coulomb', 'gauss'],
+  },
+  {
+    videoId: 'nC3r8yUBQbo',
+    title: 'Electric Charges & Fields — Charge by Induction',
+    channel: 'CBSE Class 12 Physics',
+    subjects: ['physics'],
+    chapterIds: ['ncert-leph1-ch01'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['electric charges and fields', 'charge by induction', 'electric dipole'],
+  },
+  {
+    videoId: 'r-r3vOiXEf4',
+    title: 'Electrostatic Potential and Capacitance — Class 12 Physics',
+    channel: 'CBSE Class 12 Physics',
+    subjects: ['physics'],
+    chapterIds: ['ncert-leph1-ch02'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['electrostatic potential', 'capacitance', 'capacitor', 'equipotential'],
+  },
+  {
+    videoId: 'wMGUeFV4sU4',
+    title: 'Moving Charges and Magnetism — NCERT Solutions',
+    channel: 'CBSE Class 12 Physics',
+    subjects: ['physics'],
+    chapterIds: ['ncert-leph1-ch04'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['moving charges', 'moving charges and magnetism', 'lorentz force', 'biot savart', 'ampere'],
+  },
+  {
+    videoId: 'cA7BOrZGTUw',
+    title: 'Electromagnetic Induction — NCERT Full Chapter Animated',
+    channel: 'CBSE Class 12 Physics',
+    subjects: ['physics'],
+    chapterIds: ['ncert-leph1-ch06'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['electromagnetic induction', 'faraday', 'lenz law', 'magnetic flux', 'inductance'],
+  },
+  {
+    videoId: 'ei-NlAYfhX0',
+    title: 'Electromagnetic Induction — One Shot Derivations & PYQs',
+    channel: 'CBSE Class 12 Physics',
+    subjects: ['physics'],
+    chapterIds: ['ncert-leph1-ch06'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['electromagnetic induction', 'self inductance', 'mutual inductance'],
+  },
+  {
+    videoId: 'vOJxWKOMCPM',
+    title: 'AC Voltage Across Pure Inductor — Alternating Current',
+    channel: 'Khan Academy India',
+    subjects: ['physics'],
+    chapterIds: ['ncert-leph1-ch07'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['alternating current', 'inductor', 'phasor', 'lcr circuit', 'transformer'],
+  },
+  {
+    videoId: 'tAHbS-V_f5M',
+    title: 'Ray Optics and Optical Instruments — NCERT Animated',
+    channel: 'CBSE Class 12 Physics',
+    subjects: ['physics'],
+    chapterIds: ['ncert-leph2-ch01'],
+    minStandard: 10,
+    maxStandard: 12,
+    keywords: ['ray optics', 'optical instruments', 'total internal reflection', 'snell', 'lens maker', 'microscope', 'telescope'],
+  },
+  {
+    videoId: 'aWZrNhD2S3k',
+    title: 'Ray Optics and Optical Instruments — One Shot',
+    channel: 'Physics Wallah',
+    subjects: ['physics'],
+    chapterIds: ['ncert-leph2-ch01'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['ray optics', 'spherical mirrors', 'refraction'],
+  },
+  {
+    videoId: 'UBm9vtHh8U4',
+    title: 'Wave Optics — Class 12 Physics One Shot',
+    channel: 'Physics Wallah',
+    subjects: ['physics'],
+    chapterIds: ['ncert-leph2-ch02'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['wave optics', 'huygens', 'interference', 'diffraction', 'polarisation', 'ydse'],
+  },
+  {
+    videoId: 'y96vJ5HY6Os',
+    title: 'Dual Nature of Radiation and Matter — One Shot',
+    channel: 'Physics Wallah',
+    subjects: ['physics'],
+    chapterIds: ['ncert-leph2-ch03'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['dual nature', 'radiation and matter', 'photoelectric effect', 'de broglie'],
+  },
+  {
+    videoId: 'FdtmVwlsEpo',
+    title: 'Electrochemistry Quick Revision — Formulas & Main Points',
+    channel: 'CBSE Class 12 Chemistry',
+    subjects: ['chemistry'],
+    chapterIds: ['ncert-lech1-ch02'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['electrochemistry', 'nernst', 'galvanic cell', 'kohlrausch', 'electrolysis'],
+  },
+  {
+    videoId: 'eeNTZoh-vto',
+    title: 'Chemical Kinetics — Class 12 Crash Course',
+    channel: 'Next Toppers',
+    subjects: ['chemistry'],
+    chapterIds: ['ncert-lech1-ch03'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['chemical kinetics', 'rate law', 'half life', 'arrhenius', 'order of reaction'],
+  },
+  {
+    videoId: 'EHX-fM_liQs',
+    title: 'Haloalkanes and Haloarenes — Organic Chemistry Class 12',
+    channel: 'Unacademy',
+    subjects: ['chemistry'],
+    chapterIds: ['ncert-lech2-ch01'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['haloalkanes', 'haloarenes', 'sn1', 'sn2', 'electrophilic substitution'],
+  },
+  {
+    videoId: 'a6tuaIfr5hU',
+    title: 'Chemical Thermodynamics & Equilibrium',
+    channel: 'CBSE Chemistry',
+    subjects: ['chemistry', 'physics'],
+    chapterIds: ['ncert-kech1-ch05', 'ncert-kech1-ch06', 'ncert-keph2-ch04'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['thermodynamics', 'equilibrium', 'enthalpy', 'entropy', 'gibbs'],
+  },
+  {
+    videoId: 'Yy_Wp3erC4s',
+    title: 'Matrices & Orders of a Matrix — Grade 12 Math',
+    channel: 'Khan Academy India',
+    subjects: ['mathematics'],
+    chapterIds: ['ncert-lemh1-ch03'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['matrices', 'matrix', 'transpose', 'symmetric matrix'],
+  },
+  {
+    videoId: 'uPPekH7y110',
+    title: 'Matrices 1 — Matrix Fundamentals',
+    channel: 'Math Fundamentals',
+    subjects: ['mathematics'],
+    chapterIds: ['ncert-lemh1-ch03', 'ncert-lemh1-ch04'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['matrices', 'matrix multiplication', 'determinants'],
+  },
+  {
+    videoId: 'QE2uR6Z-NcU',
+    title: 'Addition Rule for Probability',
+    channel: 'Khan Academy',
+    subjects: ['mathematics'],
+    chapterIds: ['ncert-jemh1-ch14', 'ncert-kemh1-ch14', 'ncert-lemh2-ch07'],
+    minStandard: 9,
+    maxStandard: 12,
+    keywords: ['probability', 'sample space', 'bayes', 'conditional probability', 'events'],
+  },
+  {
+    videoId: 'f-ldPgEfAHI',
+    title: 'Mitosis: The Amazing Cell Process (Updated)',
+    channel: 'Amoeba Sisters',
+    subjects: ['biology', 'science'],
+    chapterIds: ['ncert-kebo1-ch10'],
+    minStandard: 9,
+    maxStandard: 12,
+    keywords: ['mitosis', 'cell cycle', 'cell division', 'interphase', 'prophase', 'metaphase'],
+  },
+  {
+    videoId: 'VzDMG7ke69g',
+    title: 'Meiosis — Cell Division for Gametes',
+    channel: 'Amoeba Sisters',
+    subjects: ['biology', 'science'],
+    chapterIds: ['ncert-kebo1-ch10'],
+    minStandard: 9,
+    maxStandard: 12,
+    keywords: ['meiosis', 'cell cycle', 'cell division', 'crossing over', 'gametes'],
+  },
+  {
+    videoId: '5qSrmeiWsuc',
+    title: 'DNA Replication: The Cell’s Extreme Team Sport',
+    channel: 'Amoeba Sisters',
+    subjects: ['biology'],
+    chapterIds: ['c12-bio-1', 'ncert-lebo1-ch05'],
+    minStandard: 10,
+    maxStandard: 12,
+    keywords: ['dna', 'dna replication', 'molecular basis of inheritance', 'helicase', 'polymerase'],
+  },
+  {
+    videoId: '7VM9YxmULuo',
+    title: 'Natural Selection & Evolution',
+    channel: 'Amoeba Sisters',
+    subjects: ['biology', 'science'],
+    chapterIds: ['ncert-lebo1-ch06'],
+    minStandard: 9,
+    maxStandard: 12,
+    keywords: ['evolution', 'natural selection', 'darwin', 'adaptive radiation', 'hardy weinberg'],
+  },
+  {
+    videoId: 'CWpbsZaWT5E',
+    title: 'File Handling in Python — Class 12 CS One Shot',
+    channel: 'CBSE Computer Science',
+    subjects: ['computer-science'],
+    chapterIds: ['ncert-lecs1-ch02'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['file handling', 'file handling in python', 'pickle', 'csv', 'text file', 'binary file'],
+  },
+  {
+    videoId: 'RCessa9lGYk',
+    title: 'Stack in Python — Class 12 CS Data Structures One Shot',
+    channel: 'CBSE Computer Science',
+    subjects: ['computer-science'],
+    chapterIds: ['ncert-lecs1-ch03'],
+    minStandard: 11,
+    maxStandard: 12,
+    keywords: ['stack', 'lifo', 'data structure', 'push', 'pop', 'postfix'],
+  },
+  {
+    videoId: 'CbScBwxk13E',
+    title: 'The Rise of Nationalism in Europe — Full Chapter (Animation)',
+    channel: 'CBSE Class 10 History',
+    subjects: ['social-studies'],
+    chapterIds: ['ncert-jess3-ch01'],
+    minStandard: 9,
+    maxStandard: 11,
+    keywords: ['nationalism in europe', 'rise of nationalism', 'bismarck', 'zollverein', 'unification'],
+  },
+  {
+    videoId: 'WmqYp6VfWX4',
+    title: 'Nationalism in India — Full Chapter (Animation)',
+    channel: 'CBSE Class 10 History',
+    subjects: ['social-studies'],
+    chapterIds: ['c10-soc-1', 'ncert-jess3-ch02'],
+    minStandard: 9,
+    maxStandard: 11,
+    keywords: ['nationalism in india', 'satyagraha', 'non cooperation', 'civil disobedience', 'dandi'],
   },
 ];
 
@@ -459,9 +905,14 @@ function matchCuratedVideos(params: {
   standard: number;
   subjectSlug?: SubjectSlug | 'all';
   chapterId?: string;
+  chapterIds?: string[];
   limit: number;
 }): YouTubeVideoItem[] {
-  const { topic, standard, chapterId, limit } = params;
+  const { topic, standard, chapterId, chapterIds, limit } = params;
+  const idSet = new Set<string>([
+    ...(chapterId ? [chapterId] : []),
+    ...(chapterIds ?? []),
+  ]);
   const queryNorm = topic
     .toLowerCase()
     .replace(/['’]/g, '')
@@ -473,7 +924,7 @@ function matchCuratedVideos(params: {
   const scored: Array<{ seed: CuratedVideoSeed; score: number }> = [];
 
   for (const seed of CURATED_VIDEOS) {
-    const exactChapter = Boolean(chapterId && seed.chapterIds.includes(chapterId));
+    const exactChapter = idSet.size > 0 && seed.chapterIds.some((cid) => idSet.has(cid));
     let kwScore = 0;
     const matchedTokens = new Set<string>();
     let phraseMatched = false;
@@ -544,21 +995,125 @@ function matchCuratedVideos(params: {
   return out;
 }
 
+export function extractYouTubeVideoId(input: string): string | null {
+  const trimmed = input.trim();
+  if (VIDEO_ID_RE.test(trimmed)) return trimmed;
+  try {
+    const u = new URL(trimmed);
+    const host = u.hostname.replace(/^www\./, '').replace(/^m\./, '').toLowerCase();
+    if (host === 'youtu.be') {
+      const id = u.pathname.split('/').filter(Boolean)[0] ?? '';
+      return VIDEO_ID_RE.test(id) ? id : null;
+    }
+    if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      const v = u.searchParams.get('v');
+      if (v && VIDEO_ID_RE.test(v)) return v;
+      const parts = u.pathname.split('/').filter(Boolean);
+      if ((parts[0] === 'embed' || parts[0] === 'shorts' || parts[0] === 'live') && parts[1]) {
+        return VIDEO_ID_RE.test(parts[1]) ? parts[1] : null;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function makeYouTubeVideoItem(params: {
+  videoId: string;
+  title: string;
+  channel: string;
+  duration?: string;
+  pinned?: boolean;
+}): YouTubeVideoItem {
+  return {
+    videoId: params.videoId,
+    title: params.title,
+    channel: params.channel,
+    url: `https://www.youtube.com/watch?v=${params.videoId}`,
+    embedUrl: `https://www.youtube-nocookie.com/embed/${params.videoId}?rel=0&modestbranding=1&autoplay=1`,
+    thumbnailUrl: `https://i.ytimg.com/vi/${params.videoId}/hqdefault.jpg`,
+    duration: params.duration,
+    pinned: params.pinned,
+  };
+}
+
+/** Deterministic, accurate YouTube search query for any NCERT catalog chapter. */
+export function buildDefaultYouTubeQuery(entry: NcertChapterEntry): string {
+  const base = entry.isTitled
+    ? `${entry.title} ${entry.bookTitle}`
+    : `${entry.bookTitle} ${entry.labelKind} ${entry.chapterNumber}`;
+  const lang = entry.medium !== 'English' ? entry.medium : '';
+  return `${base} Class ${entry.standard} ${lang} NCERT full chapter explanation`
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Sync lookup of verified curated videos matching a specific NCERT chapter entry. */
+export function getCuratedVideosForChapter(entry: NcertChapterEntry, limit = 3): YouTubeVideoItem[] {
+  const candidateIds = [entry.dbId, entry.id, ...(entry.curatedChapterId ? [entry.curatedChapterId] : [])];
+  return matchCuratedVideos({
+    topic: entry.isTitled ? entry.title : `${entry.bookTitle} ${entry.labelKind} ${entry.chapterNumber}`,
+    standard: entry.standard,
+    subjectSlug: entry.subjectSlug,
+    chapterIds: candidateIds,
+    limit,
+  });
+}
+
 export function buildYouTubeSearchLinks(
   topic: string,
   standard: number,
-  subjectSlug?: SubjectSlug | 'all'
+  subjectSlug?: SubjectSlug | 'all',
+  entry?: NcertChapterEntry | null
 ): YouTubeSearchLink[] {
   const clean = topic.replace(/[“”"']/g, '').replace(/\s+/g, ' ').trim();
-  const subjectName =
-    subjectSlug && subjectSlug !== 'all' ? getSubjectMeta(subjectSlug).shortName : '';
-  const query = `${clean} Class ${standard} ${subjectName} explained`.replace(/\s+/g, ' ').trim();
+  const effectiveTopic =
+    entry && !entry.isTitled
+      ? `${entry.bookTitle} ${entry.labelKind} ${entry.chapterNumber}`
+      : clean;
+  const subjectName = entry
+    ? entry.ncertSubject
+    : subjectSlug && subjectSlug !== 'all'
+      ? getSubjectMeta(subjectSlug).shortName
+      : '';
+  const medium =
+    entry &&
+    entry.medium !== 'English' &&
+    entry.medium.toLowerCase() !== subjectName.toLowerCase()
+      ? entry.medium
+      : '';
+
+  const mk = (suffix: string) =>
+    `${effectiveTopic} Class ${standard} ${medium} ${subjectName} ${suffix}`
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const oneShotQ = mk('NCERT full chapter one shot');
+  const visualQ = mk('animation explained');
+  const solutionsQ = mk('NCERT solutions question answers');
 
   return [
     {
-      label: `Search YouTube`,
-      query,
-      url: `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`,
+      kind: 'oneshot',
+      label: 'Full Chapter One-Shot',
+      subtitle: `Complete Class ${standard} ${subjectName || 'NCERT'} walkthrough`,
+      query: oneShotQ,
+      url: `https://www.youtube.com/results?search_query=${encodeURIComponent(oneShotQ)}`,
+    },
+    {
+      kind: 'visual',
+      label: 'Animated / Visual Lesson',
+      subtitle: 'Step-by-step concept intuition & visuals',
+      query: visualQ,
+      url: `https://www.youtube.com/results?search_query=${encodeURIComponent(visualQ)}`,
+    },
+    {
+      kind: 'solutions',
+      label: 'NCERT Solutions & Q&A',
+      subtitle: 'Exercise questions & exam practice',
+      query: solutionsQ,
+      url: `https://www.youtube.com/results?search_query=${encodeURIComponent(solutionsQ)}`,
     },
   ];
 }
@@ -639,70 +1194,217 @@ async function fetchViaYouTubeApi(
   }
 }
 
+// Zero-key fallback: parse public YouTube search results (`ytInitialData` videoRenderer)
+// when `YOUTUBE_API_KEY` is not set. Protected by a 3s timeout & offline circuit-breaker.
+async function fetchViaYouTubeSearchHtml(
+  topic: string,
+  query: string,
+  limit: number,
+  relaxed = false
+): Promise<YouTubeVideoItem[] | null> {
+  if (Date.now() < youtubeOfflineUntil) return null;
+  try {
+    const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&hl=en&gl=IN`;
+    const res = await fetch(url, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+        'Accept-Language': 'en-IN,en;q=0.9',
+      },
+      signal: AbortSignal.timeout(3000),
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    const marker = 'var ytInitialData = ';
+    const start = html.indexOf(marker);
+    if (start < 0) return null;
+    const from = start + marker.length;
+    const end = html.indexOf(';</script>', from);
+    if (end < 0 || end - from > 4_000_000) return null;
+    const json = JSON.parse(html.slice(from, end)) as unknown;
+
+    const queryTokens = tokenize(topic);
+    const out: YouTubeVideoItem[] = [];
+    const seen = new Set<string>();
+
+    const walk = (node: unknown) => {
+      if (!node || typeof node !== 'object' || out.length >= limit + 4) return;
+      if (Array.isArray(node)) {
+        for (const item of node) walk(item);
+        return;
+      }
+      const rec = node as Record<string, unknown>;
+      const vr = rec.videoRenderer as Record<string, unknown> | undefined;
+      if (vr && typeof vr === 'object') {
+        const id = typeof vr.videoId === 'string' ? vr.videoId : '';
+        if (VIDEO_ID_RE.test(id) && !seen.has(id)) {
+          const titleObj = vr.title as { runs?: Array<{ text?: string }>; simpleText?: string } | undefined;
+          const title = decodeHtmlEntities(
+            titleObj?.runs?.map((r) => r.text ?? '').join('') || titleObj?.simpleText || ''
+          );
+          const ownerObj = vr.ownerText as { runs?: Array<{ text?: string }> } | undefined;
+          const channel = decodeHtmlEntities(ownerObj?.runs?.[0]?.text || 'YouTube');
+          const lenObj = vr.lengthText as { simpleText?: string } | undefined;
+          const duration = lenObj?.simpleText;
+
+          // Skip livestreams & ultra-short clips (< 45s) where length is known
+          const isShort = Boolean(
+            duration && /^0:[0-3]\d$/.test(duration.trim())
+          );
+          if (title && !isShort) {
+            const titleLow = title.toLowerCase();
+            const hits = queryTokens.filter((t) => titleLow.includes(t)).length;
+            const minHits = relaxed
+              ? Math.min(1, queryTokens.length)
+              : Math.ceil(queryTokens.length * 0.45);
+            if (queryTokens.length === 0 || hits >= minHits) {
+              seen.add(id);
+              out.push({
+                videoId: id,
+                title,
+                channel,
+                duration,
+                url: `https://www.youtube.com/watch?v=${id}`,
+                embedUrl: `https://www.youtube-nocookie.com/embed/${id}?rel=0&modestbranding=1&autoplay=1`,
+                thumbnailUrl: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+              });
+            }
+          }
+        }
+        return;
+      }
+      for (const val of Object.values(rec)) walk(val);
+    };
+    walk(json);
+    return out.slice(0, limit);
+  } catch {
+    youtubeOfflineUntil = Date.now() + 5 * 60_000;
+    return null;
+  }
+}
+
 export async function getRelevantYouTubeVideos(params: {
   topic: string;
   standard: number;
   subjectSlug?: SubjectSlug | 'all';
   chapterId?: string;
   limit?: number;
-}): Promise<VideoRecommendationResult> {
-  const topic = params.topic.replace(/\s+/g, ' ').trim();
-  const standard = Math.max(1, Math.min(12, Math.round(params.standard || 8)));
-  const subjectSlug = params.subjectSlug ?? 'all';
+  savedVideos?: YouTubeVideoItem[];
+  skipCache?: boolean;
+}): Promise<VideoRecommendationResult & { newlyDiscovered?: YouTubeVideoItem[] }> {
+  const entry = params.chapterId
+    ? getNcertChapterById(params.chapterId) ?? getNcertChapterByCuratedId(params.chapterId)
+    : null;
+  const rawTopic = params.topic.replace(/\s+/g, ' ').trim();
+  const topic = entry
+    ? !entry.isTitled
+      ? `${entry.bookTitle} ${entry.labelKind} ${entry.chapterNumber}`
+      : !rawTopic || rawTopic === 'NCERT Chapter'
+        ? entry.title
+        : rawTopic
+    : rawTopic;
+  const standard = Math.max(
+    1,
+    Math.min(12, Math.round(entry?.standard ?? params.standard ?? 8))
+  );
+  const subjectSlug = (entry?.subjectSlug ?? params.subjectSlug ?? 'all') as SubjectSlug | 'all';
   const limit = Math.max(1, Math.min(6, params.limit ?? 3));
+  const saved = (params.savedVideos ?? []).filter((v) => v && VIDEO_ID_RE.test(v.videoId));
 
-  const cacheKey = `${topic.toLowerCase()}|${standard}|${subjectSlug}|${params.chapterId ?? ''}|${limit}`;
-  const cached = liveCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.result;
+  const cacheKey = `${topic.toLowerCase()}|${standard}|${subjectSlug}|${params.chapterId ?? ''}|${limit}|${saved.map((s) => s.videoId).join(',')}`;
+  if (!params.skipCache) {
+    const cached = liveCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.result;
+    }
   }
 
-  const searchLinks = buildYouTubeSearchLinks(topic, standard, subjectSlug);
+  const searchLinks = buildYouTubeSearchLinks(topic, standard, subjectSlug, entry);
+  const candidateIds = Array.from(
+    new Set(
+      [
+        params.chapterId,
+        entry?.dbId,
+        entry?.id,
+        entry?.curatedChapterId,
+      ].filter((x): x is string => Boolean(x))
+    )
+  );
   const curated = matchCuratedVideos({
     topic,
     standard,
     subjectSlug,
-    chapterId: params.chapterId,
+    chapterIds: candidateIds,
     limit,
   });
 
+  const existingCount = new Set([...saved, ...curated].map((v) => v.videoId)).size;
   let apiVideos: YouTubeVideoItem[] | null = null;
-  const apiKey = process.env.YOUTUBE_API_KEY?.trim();
-  if (apiKey && curated.length < limit) {
-    const subjectName =
-      subjectSlug !== 'all' ? getSubjectMeta(subjectSlug).shortName : '';
-    const searchQuery = `${topic} Class ${standard} ${subjectName} explained`
-      .replace(/\s+/g, ' ')
-      .trim();
-    apiVideos = await fetchViaYouTubeApi(topic, searchQuery, limit, apiKey);
+  let liveHtmlVideos: YouTubeVideoItem[] | null = null;
+
+  if (existingCount < Math.min(limit, 3)) {
+    const searchQuery = entry
+      ? buildDefaultYouTubeQuery(entry)
+      : `${topic} Class ${standard} ${
+          subjectSlug !== 'all' ? getSubjectMeta(subjectSlug).shortName : ''
+        } NCERT explained`
+          .replace(/\s+/g, ' ')
+          .trim();
+
+    const apiKey = process.env.YOUTUBE_API_KEY?.trim();
+    if (apiKey) {
+      apiVideos = await fetchViaYouTubeApi(topic, searchQuery, limit, apiKey);
+    }
+    if (!apiVideos || apiVideos.length === 0) {
+      liveHtmlVideos = await fetchViaYouTubeSearchHtml(
+        topic,
+        searchQuery,
+        limit,
+        Boolean(entry && !entry.isTitled)
+      );
+    }
   }
 
   const merged: YouTubeVideoItem[] = [];
   const seen = new Set<string>();
-  for (const v of [...curated, ...(apiVideos ?? [])]) {
+  for (const v of [...saved, ...curated, ...(apiVideos ?? []), ...(liveHtmlVideos ?? [])]) {
     if (!VIDEO_ID_RE.test(v.videoId) || seen.has(v.videoId)) continue;
     seen.add(v.videoId);
     merged.push(v);
     if (merged.length >= limit) break;
   }
 
+  const newlyDiscovered = [...(apiVideos ?? []), ...(liveHtmlVideos ?? [])];
   const source: VideoRecommendationResult['source'] =
     apiVideos && apiVideos.length > 0
       ? 'youtube-api'
-      : merged.length > 0
-        ? 'curated'
-        : 'search-only';
+      : liveHtmlVideos && liveHtmlVideos.length > 0
+        ? 'youtube-live'
+        : saved.length > 0
+          ? 'db-cached'
+          : merged.length > 0
+            ? 'curated'
+            : 'search-only';
 
-  const result: VideoRecommendationResult = {
+  const result: VideoRecommendationResult & { newlyDiscovered?: YouTubeVideoItem[] } = {
     topic,
     standard,
     source,
-    sourceLabel: source === 'search-only' ? 'YouTube Search' : 'YouTube',
+    sourceLabel:
+      source === 'search-only'
+        ? 'YouTube Lessons'
+        : source === 'youtube-api' || source === 'youtube-live'
+          ? 'YouTube Live'
+          : source === 'db-cached'
+            ? 'Saved · YouTube'
+            : 'Verified · YouTube',
     videos: merged,
     searchLinks,
+    ...(newlyDiscovered.length > 0 ? { newlyDiscovered } : {}),
   };
 
-  if (liveCache.size > 120) {
+  if (liveCache.size > 200) {
     const oldest = liveCache.keys().next().value;
     if (oldest) liveCache.delete(oldest);
   }

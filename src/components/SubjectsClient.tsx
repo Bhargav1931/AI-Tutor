@@ -15,9 +15,11 @@ import {
   Search,
   Sparkles,
   Upload,
+  Youtube,
 } from 'lucide-react';
 import type { SubjectSlug, TextbookChapter } from '@/types';
 import type { NcertBookEntry } from '@/data/ncert-catalog';
+import { SEEDED_NCERT_DB_IDS } from '@/data/ncert-study-seeds';
 import {
   getNcertBooksWithChapters,
   getNcertSubjectsForStandard,
@@ -510,7 +512,15 @@ export function SubjectsClient({
                                       </span>
                                       {row.kind === 'interactive' && (
                                         <span className="inline-flex items-center gap-0.5 rounded bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold uppercase text-emerald-800 ring-1 ring-emerald-200/80">
-                                          <Sparkles className="h-2.5 w-2.5" /> Interactive
+                                          <Sparkles className="h-2.5 w-2.5" /> Full Guide
+                                        </span>
+                                      )}
+                                      {row.kind === 'ncert-catalog' && (
+                                        <span className="inline-flex items-center gap-0.5 rounded bg-emerald-50/60 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-emerald-700 ring-1 ring-emerald-200/60">
+                                          <Sparkles className="h-2 w-2" />{' '}
+                                          {SEEDED_NCERT_DB_IDS.has(row.targetId)
+                                            ? 'Full Guide'
+                                            : 'Interactive'}
                                         </span>
                                       )}
                                       {row.kind === 'url' && (
@@ -550,6 +560,13 @@ export function SubjectsClient({
                                   )}
                                 </Link>
                                 <div className="flex shrink-0 items-center gap-1">
+                                  <Link
+                                    href={`${row.href}?tab=videos`}
+                                    title="Watch YouTube videos for this chapter"
+                                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-transparent text-red-600/80 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                                  >
+                                    <Youtube className="h-3.5 w-3.5" />
+                                  </Link>
                                   <Link
                                     href={row.sketchHref}
                                     title="Open in Concept Sketch Board"
