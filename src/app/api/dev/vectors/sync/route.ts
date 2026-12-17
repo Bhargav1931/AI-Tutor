@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireDeveloper } from '@/lib/auth';
 import { getVectorDbStats, syncCuratedVectors } from '@/lib/rag/vector-store';
-import { invalidateNcertChaptersCache } from '@/lib/store';
+import { invalidateNcertChaptersCache, runAutoSetupSeed } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +22,7 @@ export async function POST(req: Request) {
   }
 
   const started = performance.now();
+  const seed = await runAutoSetupSeed();
   const result = await syncCuratedVectors(parsed.data);
   invalidateNcertChaptersCache();
   const stats = await getVectorDbStats();
@@ -29,6 +30,7 @@ export async function POST(req: Request) {
   return NextResponse.json(
     {
       ...result,
+      catalogSeeded: seed.ok,
       latencyMs: Math.round((performance.now() - started) * 10) / 10,
       stats,
     },

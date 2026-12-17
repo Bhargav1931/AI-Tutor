@@ -4,6 +4,12 @@ import path from 'node:path';
 import type { Pool } from 'pg';
 import { CURATED_CHAPTERS } from '@/data/textbooks';
 import { NCERT_CATALOG } from '@/data/ncert-catalog';
+import {
+  getAllNcertChapters,
+  getNcertChapterById,
+  NCERT_TOTAL_CHAPTERS,
+  ncertEntryToTextbookChapter,
+} from '@/data/ncert-chapters';
 import { getDatabaseConfig, withPg } from './db';
 import { isVercelRuntime } from './env';
 import type {
@@ -464,10 +470,13 @@ async function ensurePgSeeded(pool: Pool, force = false): Promise<void> {
   if (seedingPromise) return seedingPromise;
 
   seedingPromise = (async () => {
-    const [{ rows: sRows }, { rows: cRows }, { rows: bRows }] = await Promise.all([
+    const [{ rows: sRows }, { rows: cRows }, { rows: bRows }, { rows: ncRows }] = await Promise.all([
       pool.query<{ count: string }>('SELECT count(*)::text AS count FROM public.students'),
       pool.query<{ count: string }>('SELECT count(*)::text AS count FROM public.curated_chapters'),
-      pool.query<{ count: string }>('SELECT count(*)::text AS count FROM public.ncert_books'),
+      pool.query<{ count: string; total_ch: string }>(
+        'SELECT count(*)::text AS count, COALESCE(SUM(chapter_count), 0)::text AS total_ch FROM public.ncert_books'
+      ),
+      pool.query<{ count: string }>('SELECT count(*)::text AS count FROM public.ncert_chapters'),
     ]);
 
     const studentCount = Number(sRows[0]?.count || 0);
@@ -537,7 +546,14 @@ async function ensurePgSeeded(pool: Pool, force = false): Promise<void> {
       }
     }
 
-    if (Number(bRows[0]?.count || 0) === 0 && NCERT_CATALOG.length > 0) {
+    const bookCount = Number(bRows[0]?.count || 0);
+    const bookChapterSum = Number(bRows[0]?.total_ch || 0);
+    const ncertChapterCount = Number(ncRows[0]?.count || 0);
+
+    if (
+      NCERT_CATALOG.length > 0 &&
+      (force || bookCount !== NCERT_CATALOG.length || bookChapterSum !== NCERT_TOTAL_CHAPTERS)
+    ) {
       const payload = JSON.stringify(
         NCERT_CATALOG.map((b) => ({
           code: b.code,
@@ -573,9 +589,121 @@ async function ensurePgSeeded(pool: Pool, force = false): Promise<void> {
           (x->>'textbook_url'),
           (x->>'zip_url')
         FROM jsonb_array_elements($1::jsonb) AS x
-        ON CONFLICT (code) DO NOTHING`,
+        ON CONFLICT (code) DO UPDATE SET
+          standard = EXCLUDED.standard,
+          subject_slug = EXCLUDED.subject_slug,
+          ncert_subject = EXCLUDED.ncert_subject,
+          title = EXCLUDED.title,
+          medium = EXCLUDED.medium,
+          edition = EXCLUDED.edition,
+          stream = EXCLUDED.stream,
+          part = EXCLUDED.part,
+          chapter_count = EXCLUDED.chapter_count,
+          textbook_url = EXCLUDED.textbook_url,
+          zip_url = EXCLUDED.zip_url,
+          updated_at = now()`,
         [payload]
       );
+    }
+
+    if (
+      NCERT_TOTAL_CHAPTERS > 0 &&
+      (force ||
+        ncertChapterCount !== NCERT_TOTAL_CHAPTERS ||
+        bookChapterSum !== NCERT_TOTAL_CHAPTERS)
+    ) {
+      const allEntries = getAllNcertChapters();
+      const chPayload = JSON.stringify(
+        allEntries.map((entry) => {
+          const shell = ncertEntryToTextbookChapter(entry);
+          return {
+            id: entry.dbId,
+            book_code: entry.bookCode,
+            standard: entry.standard,
+            subject_slug: entry.subjectSlug,
+            chapter_number: entry.chapterNumber,
+            file_index: entry.fileIndex,
+            title: entry.title,
+            book_title: entry.bookTitle,
+            unit: entry.unit ?? null,
+            label_kind: entry.labelKind,
+            is_titled: entry.isTitled,
+            summary: shell.summary,
+            estimated_minutes: shell.estimatedMinutes,
+            page_range: shell.pageRange,
+            difficulty: shell.difficulty,
+            tags: shell.tags,
+            source_url: entry.pdfUrl,
+            portal_url: entry.portalUrl,
+            file_name: shell.fileName ?? null,
+            curated_chapter_id: entry.curatedChapterId ?? null,
+          };
+        })
+      );
+      // Upsert public TOC metadata for all 1,196 NCERT chapters while strictly preserving
+      // already-ingested full-text `sections` and `summary` when populated by ingest-ncert.py.
+      await pool.query(
+        `INSERT INTO public.ncert_chapters (
+          id, book_code, standard, subject_slug, chapter_number, file_index,
+          title, book_title, unit, label_kind, is_titled, summary,
+          estimated_minutes, page_range, difficulty, tags, sections,
+          source_url, portal_url, file_name, curated_chapter_id, content_status
+        )
+        SELECT
+          (x->>'id'),
+          (x->>'book_code'),
+          (x->>'standard')::smallint,
+          (x->>'subject_slug'),
+          COALESCE((x->>'chapter_number')::integer, 1),
+          CASE WHEN x->>'file_index' ~ '^[0-9]+$' THEN (x->>'file_index')::integer ELSE NULL END,
+          (x->>'title'),
+          (x->>'book_title'),
+          NULLIF(x->>'unit', ''),
+          COALESCE(NULLIF(x->>'label_kind', ''), 'Ch.'),
+          COALESCE((x->>'is_titled')::boolean, false),
+          COALESCE(x->>'summary', ''),
+          COALESCE((x->>'estimated_minutes')::integer, 14),
+          COALESCE(NULLIF(x->>'page_range', ''), 'Official PDF'),
+          COALESCE(NULLIF(x->>'difficulty', ''), 'Core'),
+          COALESCE(ARRAY(SELECT jsonb_array_elements_text(x->'tags')), '{}'::text[]),
+          '[]'::jsonb,
+          NULLIF(x->>'source_url', ''),
+          NULLIF(x->>'portal_url', ''),
+          NULLIF(x->>'file_name', ''),
+          NULLIF(x->>'curated_chapter_id', ''),
+          'catalog_only'
+        FROM jsonb_array_elements($1::jsonb) AS x
+        ON CONFLICT (id) DO UPDATE SET
+          book_code = EXCLUDED.book_code,
+          standard = EXCLUDED.standard,
+          subject_slug = EXCLUDED.subject_slug,
+          chapter_number = EXCLUDED.chapter_number,
+          file_index = EXCLUDED.file_index,
+          title = CASE WHEN EXCLUDED.is_titled THEN EXCLUDED.title ELSE public.ncert_chapters.title END,
+          book_title = EXCLUDED.book_title,
+          unit = EXCLUDED.unit,
+          label_kind = EXCLUDED.label_kind,
+          is_titled = EXCLUDED.is_titled,
+          summary = CASE
+            WHEN jsonb_array_length(public.ncert_chapters.sections) > 0 THEN public.ncert_chapters.summary
+            ELSE EXCLUDED.summary
+          END,
+          tags = CASE
+            WHEN jsonb_array_length(public.ncert_chapters.sections) > 0 THEN public.ncert_chapters.tags
+            ELSE EXCLUDED.tags
+          END,
+          source_url = EXCLUDED.source_url,
+          portal_url = EXCLUDED.portal_url,
+          file_name = EXCLUDED.file_name,
+          curated_chapter_id = EXCLUDED.curated_chapter_id,
+          content_status = CASE
+            WHEN jsonb_array_length(public.ncert_chapters.sections) > 0 THEN 'indexed'
+            ELSE 'catalog_only'
+          END,
+          updated_at = now()`,
+        [chPayload]
+      );
+      cachedNcertChaptersAt = 0;
     }
 
     seededPoolKey = key;
@@ -584,6 +712,13 @@ async function ensurePgSeeded(pool: Pool, force = false): Promise<void> {
   });
 
   return seedingPromise;
+}
+
+export async function ensureCatalogSeeded(): Promise<void> {
+  await withPg(async (pool) => {
+    await ensurePgSeeded(pool);
+    return true;
+  });
 }
 
 export async function runAutoSetupSeed(): Promise<{ ok: boolean; error?: string }> {
@@ -962,6 +1097,7 @@ async function getIngestedNcertChapters(pool: Pool): Promise<TextbookChapter[]> 
   try {
     const { rows } = await pool.query<NcertChapterRow>(
       `SELECT * FROM public.ncert_chapters
+       WHERE jsonb_array_length(sections) > 0
        ORDER BY standard ASC, book_code ASC, chapter_number ASC
        LIMIT 2000`
     );
@@ -979,6 +1115,7 @@ export function invalidateNcertChaptersCache(): void {
 
 export async function getAllChaptersForUser(userId: string): Promise<TextbookChapter[]> {
   const pgRes = await withPg(async (pool) => {
+    await ensurePgSeeded(pool);
     const [uploadedRes, ncert] = await Promise.all([
       pool.query<ChapterRow>(
         'SELECT * FROM public.student_chapters WHERE uploaded_by = $1 ORDER BY created_at DESC',
@@ -997,14 +1134,25 @@ export async function getAllChaptersForUser(userId: string): Promise<TextbookCha
 }
 
 export async function getChapterById(
-  chapterId: string,
-  userId?: string
+  userId: string,
+  chapterId: string
 ): Promise<TextbookChapter | null> {
   const curated = CURATED_CHAPTERS.find((c) => c.id === chapterId);
   if (curated) return curated;
-  if (userId) {
-    const all = await getAllChaptersForUser(userId);
-    return all.find((c) => c.id === chapterId) ?? null;
+
+  const all = userId ? await getAllChaptersForUser(userId) : [];
+  const exact = all.find((c) => c.id === chapterId);
+  if (exact) return exact;
+
+  // Resolve official NCERT catalog chapter IDs (`ncert-jesc1-ch01` or `jesc1-01`).
+  // If the student already imported or ingested that exact chapter, return it first.
+  const entry = getNcertChapterById(chapterId);
+  if (entry) {
+    const imported = all.find(
+      (c) => c.id === entry.dbId || (c.sourceUrl && c.sourceUrl === entry.pdfUrl)
+    );
+    if (imported) return imported;
+    return ncertEntryToTextbookChapter(entry);
   }
   return null;
 }
@@ -1416,7 +1564,7 @@ export async function getDevDbCounts(): Promise<{
     developers: db.users.filter((u) => u.role === 'developer' || isConfiguredDeveloperEmail(u.email)).length,
     curatedChapters: CURATED_CHAPTERS.length,
     ncertBooks: NCERT_CATALOG.length,
-    ncertChapters: 0,
+    ncertChapters: NCERT_TOTAL_CHAPTERS,
     studentChapters: db.uploadedChapters.length,
     conversations: db.conversations.length,
     notes: db.savedNotes.length,

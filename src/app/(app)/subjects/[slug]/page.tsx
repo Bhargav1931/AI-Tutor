@@ -44,6 +44,7 @@ export default async function SubjectDetailPage({
       tags: ch.tags,
       source: ch.source,
       sourceKind: ch.sourceKind,
+      sourceUrl: ch.sourceUrl,
       chunkCount: chunkChapter(ch).length,
     }));
 

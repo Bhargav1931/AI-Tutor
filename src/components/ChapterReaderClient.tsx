@@ -11,7 +11,10 @@ import {
   CheckCircle2,
   Circle,
   Clock,
+  Download,
   ExternalLink,
+  FileText,
+  Globe,
   Info,
   Lightbulb,
   Loader2,
@@ -20,6 +23,11 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { AnswerMode, TextbookChapter } from '@/types';
+import {
+  getBookChapters,
+  getNcertBookPrelimsUrl,
+  getNcertChapterById,
+} from '@/data/ncert-chapters';
 import { useUser } from './UserContext';
 import { ANSWER_MODES, formatStandard } from '@/lib/standards';
 import { getSubjectMeta } from '@/lib/subjects';
@@ -43,11 +51,73 @@ export function ChapterReaderClient({
   const { user, setUser } = useUser();
   const router = useRouter();
   const [toggling, setToggling] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
   const [question, setQuestion] = useState('');
   const [mode, setMode] = useState<AnswerMode>(user.preferredMode || 'explain');
 
   const meta = getSubjectMeta(chapter.subjectSlug);
   const completed = user.completedChapterIds.includes(chapter.id);
+  const isCatalogOnly = chapter.sections.length === 0;
+  const ncertEntry = isCatalogOnly
+    ? getNcertChapterById(chapter.id)
+    : chapter.bookCode
+      ? getNcertChapterById(chapter.id)
+      : null;
+  const bookSiblings = ncertEntry ? getBookChapters(ncertEntry.bookCode) : [];
+  const siblingIdx = ncertEntry
+    ? bookSiblings.findIndex((s) => s.dbId === ncertEntry.dbId)
+    : -1;
+  const prevSibling = siblingIdx > 0 ? bookSiblings[siblingIdx - 1] : null;
+  const nextSibling =
+    siblingIdx >= 0 && siblingIdx < bookSiblings.length - 1
+      ? bookSiblings[siblingIdx + 1]
+      : null;
+
+  async function handleImportOfficialPdf() {
+    if (!chapter.sourceUrl || importing) return;
+    setImporting(true);
+    setImportError(null);
+    try {
+      const label = ncertEntry
+        ? `${ncertEntry.labelKind} ${ncertEntry.chapterNumber}`
+        : `Ch. ${chapter.chapterNumber}`;
+      const res = await fetch('/api/textbooks/import-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          url: chapter.sourceUrl,
+          title:
+            ncertEntry && !ncertEntry.isTitled
+              ? `${chapter.bookTitle} — ${chapter.title}`
+              : `${label}: ${chapter.title}`,
+          bookTitle: `${chapter.bookTitle} (NCERT Class ${chapter.standard})`,
+          subjectSlug: chapter.subjectSlug,
+          standard: chapter.standard,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        chapter?: { id: string };
+        error?: string;
+      };
+      if (!res.ok || !data.chapter) {
+        setImportError(
+          data.error ||
+            'Could not fetch the PDF right now. You can open it directly on ncert.nic.in and upload it in Library.'
+        );
+        return;
+      }
+      router.push(`/subjects/${chapter.subjectSlug}/${data.chapter.id}`);
+      router.refresh();
+    } catch {
+      setImportError(
+        'Network error while importing the PDF. Open it on ncert.nic.in or upload it manually in Library.'
+      );
+    } finally {
+      setImporting(false);
+    }
+  }
 
   async function toggleRead() {
     setToggling(true);
@@ -164,7 +234,156 @@ export function ChapterReaderClient({
             </p>
           </header>
 
-          {/* Sections */}
+          {/* Sections or Official NCERT Catalog Shell */}
+          {isCatalogOnly ? (
+            <div className="space-y-5">
+              <div className="rounded-2xl border border-forest-border bg-forest-tint/40 p-6">
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-forest">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-forest px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                    <Globe className="h-3 w-3" /> Official NCERT Index
+                  </span>
+                  {ncertEntry && (
+                    <>
+                      <span>{ncertEntry.edition}</span>
+                      <span>·</span>
+                      <span>{ncertEntry.medium} medium</span>
+                      <span>·</span>
+                      <span className="font-mono">{ncertEntry.bookCode}</span>
+                    </>
+                  )}
+                </div>
+
+                {ncertEntry?.unit && (
+                  <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                    {ncertEntry.unit}
+                  </p>
+                )}
+
+                <h2 className="mt-2 font-serif text-xl font-semibold text-ink">
+                  Full textbook text isn’t imported into your library yet
+                </h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
+                  Bookspark stores the official NCERT table of contents and links in the database
+                  without redistributing copyrighted textbook body text. Import this official PDF
+                  from{' '}
+                  <span className="font-medium text-ink">ncert.nic.in</span> in one click to read
+                  every section inline and ground AI answers with exact page citations — or open it
+                  directly on the NCERT website.
+                </p>
+
+                <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                  {ncertEntry?.curatedChapterId && (
+                    <Link
+                      href={`/subjects/${chapter.subjectSlug}/${ncertEntry.curatedChapterId}`}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2.5 text-xs font-semibold text-white shadow-soft transition hover:bg-emerald-800"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" /> Open Interactive Study Guide
+                    </Link>
+                  )}
+                  {chapter.sourceUrl && /^https?:\/\//i.test(chapter.sourceUrl) && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleImportOfficialPdf}
+                        disabled={importing}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-forest px-4 py-2.5 text-xs font-semibold text-white shadow-soft transition hover:bg-forest-hover disabled:opacity-60"
+                      >
+                        {importing ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" /> Importing official PDF…
+                          </>
+                        ) : (
+                          <>
+                            <Download className="h-3.5 w-3.5" /> Import Full Official PDF
+                          </>
+                        )}
+                      </button>
+                      <a
+                        href={chapter.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-paper-strong bg-white px-4 py-2.5 text-xs font-semibold text-ink transition hover:border-forest hover:text-forest"
+                      >
+                        <FileText className="h-3.5 w-3.5" /> Open Official PDF{' '}
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </>
+                  )}
+                  {ncertEntry?.portalUrl && (
+                    <a
+                      href={ncertEntry.portalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-paper-strong bg-white px-3.5 py-2.5 text-xs font-semibold text-ink-secondary transition hover:border-forest hover:text-forest"
+                    >
+                      NCERT Viewer <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                  {ncertEntry && (
+                    <a
+                      href={getNcertBookPrelimsUrl(ncertEntry.bookCode)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-paper-strong bg-white px-3.5 py-2.5 text-xs font-semibold text-ink-secondary transition hover:border-forest hover:text-forest"
+                    >
+                      Book Prelims <ExternalLink className="h-3 w-3" />
+                    </a>
+                  )}
+                  <Link
+                    href={`/board?topic=${encodeURIComponent(chapter.title)}&standard=${chapter.standard}&subject=${chapter.subjectSlug}`}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-forest-border bg-white px-3.5 py-2.5 text-xs font-semibold text-forest transition hover:bg-forest hover:text-white"
+                  >
+                    <Presentation className="h-3.5 w-3.5" /> Sketch on Concept Board
+                  </Link>
+                </div>
+
+                {importError && (
+                  <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                    {importError}
+                  </p>
+                )}
+              </div>
+
+              {(prevSibling || nextSibling) && (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {prevSibling ? (
+                    <Link
+                      href={`/subjects/${prevSibling.subjectSlug}/${prevSibling.curatedChapterId ?? prevSibling.dbId}`}
+                      className="flex items-center gap-3 rounded-2xl border border-paper-border bg-paper/60 p-4 transition hover:border-forest-border hover:bg-white"
+                    >
+                      <ArrowLeft className="h-4 w-4 shrink-0 text-ink-muted" />
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                          Previous · {prevSibling.labelKind} {prevSibling.chapterNumber}
+                        </p>
+                        <p className="truncate text-sm font-semibold text-ink">
+                          {prevSibling.title}
+                        </p>
+                      </div>
+                    </Link>
+                  ) : (
+                    <div />
+                  )}
+                  {nextSibling && (
+                    <Link
+                      href={`/subjects/${nextSibling.subjectSlug}/${nextSibling.curatedChapterId ?? nextSibling.dbId}`}
+                      className="flex items-center justify-end gap-3 rounded-2xl border border-paper-border bg-paper/60 p-4 text-right transition hover:border-forest-border hover:bg-white"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                          Next · {nextSibling.labelKind} {nextSibling.chapterNumber}
+                        </p>
+                        <p className="truncate text-sm font-semibold text-ink">
+                          {nextSibling.title}
+                        </p>
+                      </div>
+                      <ArrowRight className="h-4 w-4 shrink-0 text-ink-muted" />
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
           <div className="space-y-10">
             {chapter.sections.map((sec, idx) => (
               <section key={sec.id} id={sec.id} className="scroll-mt-20 space-y-4">
@@ -277,6 +496,7 @@ export function ChapterReaderClient({
               </section>
             ))}
           </div>
+          )}
         </article>
 
         <VideoShelf
@@ -294,23 +514,51 @@ export function ChapterReaderClient({
           <div className="sticky top-6 space-y-4">
             <div className="rounded-2xl border border-paper-border bg-white p-5 shadow-soft">
               <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-ink-muted">
-                <BookOpen className="h-3.5 w-3.5 text-forest" /> In This Chapter
+                <BookOpen className="h-3.5 w-3.5 text-forest" />{' '}
+                {isCatalogOnly && bookSiblings.length > 0
+                  ? `${chapter.bookTitle} (${bookSiblings.length})`
+                  : 'In This Chapter'}
               </p>
-              <nav className="mt-3 space-y-1">
-                {chapter.sections.map((sec, idx) => (
-                  <a
-                    key={sec.id}
-                    href={`#${sec.id}`}
-                    className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-ink-secondary transition hover:bg-paper-linen hover:text-forest"
-                  >
-                    <span className="truncate">
-                      {idx + 1}. {sec.heading}
-                    </span>
-                    <span className="shrink-0 font-mono text-[10px] text-ink-muted">
-                      p.{sec.page}
-                    </span>
-                  </a>
-                ))}
+              <nav className="mt-3 max-h-[42vh] space-y-1 overflow-y-auto pr-1">
+                {isCatalogOnly && bookSiblings.length > 0 ? (
+                  bookSiblings.map((sib) => {
+                    const active = sib.dbId === ncertEntry?.dbId;
+                    return (
+                      <Link
+                        key={sib.dbId}
+                        href={`/subjects/${sib.subjectSlug}/${sib.curatedChapterId ?? sib.dbId}`}
+                        className={cn(
+                          'flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition',
+                          active
+                            ? 'bg-forest-tint font-semibold text-forest'
+                            : 'text-ink-secondary hover:bg-paper-linen hover:text-forest'
+                        )}
+                      >
+                        <span className="truncate">
+                          {sib.chapterNumber}. {sib.title}
+                        </span>
+                        {sib.curatedChapterId && (
+                          <Sparkles className="h-3 w-3 shrink-0 text-emerald-600" />
+                        )}
+                      </Link>
+                    );
+                  })
+                ) : (
+                  chapter.sections.map((sec, idx) => (
+                    <a
+                      key={sec.id}
+                      href={`#${sec.id}`}
+                      className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-ink-secondary transition hover:bg-paper-linen hover:text-forest"
+                    >
+                      <span className="truncate">
+                        {idx + 1}. {sec.heading}
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] text-ink-muted">
+                        p.{sec.page}
+                      </span>
+                    </a>
+                  ))
+                )}
               </nav>
             </div>
 

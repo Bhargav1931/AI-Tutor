@@ -15,6 +15,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { CURATED_CHAPTERS } from '@/data/textbooks';
 import { NCERT_CATALOG, type NcertBookEntry } from '@/data/ncert-catalog';
+import { NCERT_TOTAL_CHAPTERS } from '@/data/ncert-chapters';
 import { chunkChapter } from './chunker';
 import {
   cosineSimilarity,
@@ -698,12 +699,13 @@ export async function getVectorDbStats(): Promise<VectorDbStats> {
     for (const e of map.values()) {
       if (e.standard === standard) total++;
     }
+    const stdBooks = NCERT_CATALOG.filter((b) => b.standard === standard);
     return {
       standard,
-      catalogBooks: NCERT_CATALOG.filter((b) => b.standard === standard).length,
+      catalogBooks: stdBooks.length,
       indexedBooks: 0,
       curatedChapters: CURATED_CHAPTERS.filter((c) => c.standard === standard).length,
-      ncertChapters: 0,
+      ncertChapters: stdBooks.reduce((sum, b) => sum + b.chapterCount, 0),
       totalChunks: total,
       embeddedChunks: total,
     };
@@ -740,7 +742,7 @@ export async function getVectorDbStats(): Promise<VectorDbStats> {
     uploadedChunks,
     catalogBooks: NCERT_CATALOG.length,
     indexedBooks: 0,
-    ncertChapters: 0,
+    ncertChapters: NCERT_TOTAL_CHAPTERS,
     curatedChapters: CURATED_CHAPTERS.length,
     tableBytes: fileBytes,
     byClass,

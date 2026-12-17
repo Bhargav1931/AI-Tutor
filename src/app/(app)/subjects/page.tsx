@@ -31,10 +31,12 @@ export default async function SubjectsPage({
     standard: ch.standard,
     subjectSlug: ch.subjectSlug,
     chapterNumber: ch.chapterNumber,
+    bookTitle: ch.bookTitle,
     title: ch.title,
     pageRange: ch.pageRange,
     source: ch.source,
     sourceKind: ch.sourceKind,
+    sourceUrl: ch.sourceUrl,
     chunkCount: chunkChapter(ch).length,
   }));
 

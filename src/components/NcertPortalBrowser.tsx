@@ -494,9 +494,18 @@ export function NcertPortalBrowser({
                               </span>
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="text-xs font-semibold text-ink sm:text-[13px]">
-                                    {ch.title}
-                                  </span>
+                                  {pickerMode ? (
+                                    <span className="text-xs font-semibold text-ink sm:text-[13px]">
+                                      {ch.title}
+                                    </span>
+                                  ) : (
+                                    <Link
+                                      href={`/subjects/${ch.subjectSlug}/${importedId ?? ch.curatedChapterId ?? ch.dbId}`}
+                                      className="text-xs font-semibold text-ink transition hover:text-forest hover:underline sm:text-[13px]"
+                                    >
+                                      {ch.title}
+                                    </Link>
+                                  )}
                                   {ch.curatedChapterId && (
                                     <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 ring-1 ring-emerald-200/80">
                                       <Sparkles className="h-2.5 w-2.5" /> Interactive
