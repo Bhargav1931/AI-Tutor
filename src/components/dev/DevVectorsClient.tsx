@@ -222,8 +222,9 @@ export function DevVectorsClient() {
           <p className="mt-1 text-sky-200/80">
             Per NCERT&apos;s copyright notice on <code className="font-mono">ncert.nic.in</code>,
             official textbooks are free for personal educational/reference use and may not be
-            redistributed in a public repository. This repo stores only the 129-book metadata
-            catalog, 52 original curated study chapters (102 embedded chunks live in{' '}
+            redistributed in a public repository. This repo stores only the official Class 1–12
+            book &amp; chapter metadata catalog, 52 original curated study chapters (102 embedded
+            chunks live in{' '}
             <code className="font-mono">textbook_chunks</code>), and the free open-source CLI below
             to fetch, parse, and embed Class 1–12 official PDFs directly into your local index.
           </p>

@@ -1,9 +1,9 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
 
-const MAX_BYTES = 14 * 1024 * 1024; // 14 MB
+const MAX_BYTES = 25 * 1024 * 1024; // 25 MB (covers larger official NCERT chapter PDFs)
 const MAX_REDIRECTS = 5;
-const TIMEOUT_MS = 18_000;
+const TIMEOUT_MS = 25_000;
 
 function isPrivateIpv4(ip: string): boolean {
   const parts = ip.split('.').map((n) => parseInt(n, 10));
@@ -134,6 +134,25 @@ export async function fetchAndExtractTextbookUrl(rawUrl: string): Promise<{
   rawText: string;
 }> {
   let currentUrl = await assertSafePublicUrl(rawUrl);
+  // If a student pastes an official NCERT portal reader URL (textbook.php?jesc1=3-13),
+  // automatically resolve it to the direct official chapter PDF (jesc103.pdf).
+  if (
+    currentUrl.hostname.toLowerCase() === 'ncert.nic.in' &&
+    currentUrl.pathname.toLowerCase().endsWith('/textbook.php')
+  ) {
+    const m = currentUrl.search.match(/^\?([a-z]{4}\d)=(\d+)-\d+/i);
+    if (m) {
+      const code = m[1].toLowerCase();
+      const idx = parseInt(m[2], 10);
+      if (idx >= 1 && idx <= 99) {
+        currentUrl = new URL(
+          `https://ncert.nic.in/textbook/pdf/${code}${String(idx).padStart(2, '0')}.pdf`
+        );
+      } else if (idx === 0) {
+        currentUrl = new URL(`https://ncert.nic.in/textbook/pdf/${code}ps.pdf`);
+      }
+    }
+  }
   let response: Response | null = null;
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -142,7 +161,8 @@ export async function fetchAndExtractTextbookUrl(rawUrl: string): Promise<{
         method: 'GET',
         redirect: 'manual',
         headers: {
-          'User-Agent': 'BooksparkAITutor/1.0 (+textbook-indexer)',
+          'User-Agent':
+            'Mozilla/5.0 (compatible; BooksparkAITutor/1.0; +https://github.com/Bhargav1931/AI-Tutor)',
           Accept: 'application/pdf,text/markdown,text/plain,text/html;q=0.9,*/*;q=0.5',
         },
         signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -172,7 +192,7 @@ export async function fetchAndExtractTextbookUrl(rawUrl: string): Promise<{
 
   const contentLength = parseInt(response.headers.get('content-length') ?? '0', 10);
   if (contentLength > MAX_BYTES) {
-    throw new Error('Remote textbook file is larger than the 14 MB import limit.');
+    throw new Error('Remote textbook file is larger than the 25 MB import limit.');
   }
 
   // Stream with strict byte cap
@@ -187,7 +207,7 @@ export async function fetchAndExtractTextbookUrl(rawUrl: string): Promise<{
         total += value.byteLength;
         if (total > MAX_BYTES) {
           reader.cancel().catch(() => undefined);
-          throw new Error('Remote textbook file exceeds the 14 MB import limit.');
+          throw new Error('Remote textbook file exceeds the 25 MB import limit.');
         }
         chunks.push(value);
       }

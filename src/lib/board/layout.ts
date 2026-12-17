@@ -9,7 +9,7 @@ import type {
 import { hashString } from './sketch';
 
 export const BOARD_WIDTH = 1120;
-export const BOARD_HEIGHT = 620;
+export const BOARD_HEIGHT = 660;
 
 export interface ConceptNodeInput {
   id: string;
@@ -57,6 +57,7 @@ interface BoxRect {
   h: number;
   isEllipse?: boolean;
   step: number;
+  role: ConceptNodeInput['role'];
 }
 
 function clipPointOnBox(
@@ -419,6 +420,7 @@ export function compileBoardLayout(input: BoardLayoutInput): BoardElement[] {
       sublabel: p.node.sublabel,
       detail: p.node.detail,
       tone: roleToTone(p.node.role),
+      role: p.node.role,
       badgeText: p.badge,
       citationIndex: p.node.citationIndex,
       seed: seedBase + 100 + i * 17,
@@ -432,6 +434,7 @@ export function compileBoardLayout(input: BoardLayoutInput): BoardElement[] {
       h: el.h,
       isEllipse: p.kind === 'ellipse',
       step: p.step,
+      role: p.node.role,
     });
   }
 
@@ -453,14 +456,22 @@ export function compileBoardLayout(input: BoardLayoutInput): BoardElement[] {
     const dy = end.y - start.y;
     const dist = Math.hypot(dx, dy) || 1;
     // Slight organic curve outward for cycle, subtle arc for others
-    const curveAmt = input.layout === 'cycle' ? -Math.min(34, dist * 0.2) : (i % 2 === 0 ? 1 : -1) * Math.min(14, dist * 0.07);
+    const curveAmt = input.layout === 'cycle' ? -Math.min(34, dist * 0.2) : (i % 2 === 0 ? 1 : -1) * Math.min(18, dist * 0.08);
     const nx = (-dy / dist) * curveAmt;
     const ny = (dx / dist) * curveAmt;
+
+    // Color-code causal flow so students immediately trace input -> core -> outcome
+    let arrowTone: BoardTone = 'neutral';
+    if (fromRect.role === 'input') arrowTone = 'amber';
+    else if (toRect.role === 'outcome') arrowTone = 'sky';
+    else if (fromRect.role === 'core') arrowTone = 'primary';
 
     const arrow: BoardArrowElement = {
       id: `edge-${i}-${edge.from}-${edge.to}`,
       kind: 'arrow',
       step: Math.max(fromRect.step, toRect.step),
+      fromId: edge.from,
+      toId: edge.to,
       x1: start.x,
       y1: start.y,
       x2: end.x,
@@ -468,7 +479,7 @@ export function compileBoardLayout(input: BoardLayoutInput): BoardElement[] {
       cx: mx + nx,
       cy: my + ny,
       label: edge.label,
-      tone: 'neutral',
+      tone: arrowTone,
       dashed: edge.dashed,
       seed: seedBase + 400 + i * 23,
     };
@@ -517,16 +528,16 @@ export function compileBoardLayout(input: BoardLayoutInput): BoardElement[] {
 
   const takeawayStep = hasRightRail ? 4 : 3;
 
-  // ---- Bottom Formula & Golden Rule Strip ----
+  // ---- Bottom Formula & Golden Rule Strip (leaves y=616..654 for visual legend) ----
   if (input.formula) {
     elements.push({
       id: 'bottom-formula',
       kind: 'formula',
       step: 3,
       x: 42,
-      y: 498,
+      y: 514,
       w: 500,
-      h: 88,
+      h: 92,
       eyebrow: 'KEY FORMULA',
       label: input.formula,
       detail: input.formula,
@@ -539,9 +550,9 @@ export function compileBoardLayout(input: BoardLayoutInput): BoardElement[] {
       kind: 'banner',
       step: takeawayStep,
       x: 562,
-      y: 498,
+      y: 514,
       w: 516,
-      h: 88,
+      h: 92,
       eyebrow: 'KEY TAKEAWAY',
       label: input.bottomLine,
       detail: input.bottomLine,
@@ -555,9 +566,9 @@ export function compileBoardLayout(input: BoardLayoutInput): BoardElement[] {
       kind: 'banner',
       step: takeawayStep,
       x: 42,
-      y: 502,
+      y: 518,
       w: 1036,
-      h: 82,
+      h: 86,
       eyebrow: 'KEY TAKEAWAY',
       label: input.bottomLine,
       detail: input.bottomLine,
@@ -568,4 +579,71 @@ export function compileBoardLayout(input: BoardLayoutInput): BoardElement[] {
   }
 
   return elements;
+}
+
+/**
+ * Re-wires edges cleanly when a student explicitly switches the visual layout
+ * (e.g. from Mind Map to Flow, Cycle, or Hierarchy Tree) while preserving any
+ * existing textbook-authored edge labels between connected nodes.
+ */
+export function adaptEdgesForLayout(
+  nodes: ConceptNodeInput[],
+  existingEdges: ConceptEdgeInput[],
+  targetLayout: BoardLayout,
+  originalLayout: BoardLayout
+): ConceptEdgeInput[] {
+  if (nodes.length < 2) return existingEdges;
+  if (targetLayout === originalLayout && existingEdges.length > 0) return existingEdges;
+
+  const labelLookup = new Map<string, string>();
+  for (const e of existingEdges) {
+    if (e.label) {
+      labelLookup.set(`${e.from}->${e.to}`, e.label);
+    }
+  }
+
+  const core = nodes.find((n) => n.role === 'core') ?? nodes[0];
+  const others = nodes.filter((n) => n.id !== core.id);
+
+  if (targetLayout === 'flow') {
+    const ordered = [
+      ...nodes.filter((n) => n.role === 'input'),
+      ...nodes.filter((n) => n.role === 'core'),
+      ...nodes.filter((n) => n.role === 'primary' || n.role === 'secondary'),
+      ...nodes.filter((n) => n.role === 'outcome'),
+    ];
+    const unique = ordered.filter((n, i) => ordered.findIndex((x) => x.id === n.id) === i);
+    const out: ConceptEdgeInput[] = [];
+    for (let i = 0; i < unique.length - 1; i++) {
+      const a = unique[i];
+      const b = unique[i + 1];
+      out.push({
+        from: a.id,
+        to: b.id,
+        label: labelLookup.get(`${a.id}->${b.id}`) ?? (i === 0 ? 'starts' : 'next'),
+      });
+    }
+    return out;
+  }
+
+  if (targetLayout === 'cycle') {
+    const out: ConceptEdgeInput[] = [];
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      const b = nodes[(i + 1) % nodes.length];
+      out.push({
+        from: a.id,
+        to: b.id,
+        label: labelLookup.get(`${a.id}->${b.id}`),
+      });
+    }
+    return out;
+  }
+
+  // 'big-picture' or 'breakdown' -> hub-and-spoke from core
+  return others.map((o) => ({
+    from: core.id,
+    to: o.id,
+    label: labelLookup.get(`${core.id}->${o.id}`) ?? (o.role === 'input' ? 'needs' : o.role === 'outcome' ? 'gives' : undefined),
+  }));
 }
