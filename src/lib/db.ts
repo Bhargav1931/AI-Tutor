@@ -53,7 +53,11 @@ export function getDbTimeoutMs(): number {
 
 export function getDatabaseConfig(): DatabaseConfig | null {
   for (const envVar of DB_ENV_CANDIDATES) {
-    const raw = (process.env[envVar] || '').trim().replace(/^['"]|['"]$/g, '');
+    const raw = (process.env[envVar] || '')
+      .trim()
+      .replace(/^psql\s+/i, '')
+      .trim()
+      .replace(/^['"]|['"]$/g, '');
     if (!raw || !/^postgres(ql)?:\/\//i.test(raw)) continue;
     try {
       const parsed = new URL(raw);
@@ -63,9 +67,11 @@ export function getDatabaseConfig(): DatabaseConfig | null {
       const useSsl = sslMode === 'disable' ? false : !isLocal || sslMode === 'require' || sslMode === 'verify-full';
 
       // Strip sslmode & channel_binding params when configuring pg's explicit ssl object
-      // so managed poolers (Neon, Supabase Supavisor, Render) never trip on strict CA mismatches.
+      // so managed poolers (Neon, Supabase Supavisor, Render) never trip on strict CA
+      // or SCRAM channel-binding mismatches on serverless runtimes.
       if (useSsl) {
         parsed.searchParams.delete('sslmode');
+        parsed.searchParams.delete('channel_binding');
       }
 
       return {
