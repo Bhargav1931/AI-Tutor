@@ -12,8 +12,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { CURATED_CHAPTERS } from '../src/data/textbooks';
 import { NCERT_CATALOG } from '../src/data/ncert-catalog';
+import { NCERT_TOTAL_CHAPTERS } from '../src/data/ncert-chapters';
 import { chunkChapter } from '../src/lib/rag/chunker';
 import { syncCuratedVectors } from '../src/lib/rag/vector-store';
+import { runAutoSetupSeed } from '../src/lib/store';
 
 async function main() {
   const args = process.argv.slice(2);
@@ -32,6 +34,12 @@ async function main() {
   );
 
   if (!catPath || args.includes('--sync')) {
+    const seed = await runAutoSetupSeed();
+    if (seed.ok) {
+      console.log(
+        `Seeded PostgreSQL catalog: ${NCERT_CATALOG.length} NCERT books / ${NCERT_TOTAL_CHAPTERS} chapters.`
+      );
+    }
     const res = await syncCuratedVectors({ rebuild: true });
     console.log('Vector sync complete:', JSON.stringify(res, null, 2));
   }

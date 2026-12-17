@@ -34,6 +34,7 @@ type ChapterCard = Pick<
   | 'tags'
   | 'source'
   | 'sourceKind'
+  | 'sourceUrl'
 > & { chunkCount: number };
 
 export function SubjectDetailClient({
@@ -81,6 +82,22 @@ export function SubjectDetailClient({
     () => NCERT_CATALOG.filter((b) => b.subjectSlug === slug),
     [slug]
   );
+  const ncertChapterCountForScope = useMemo(
+    () =>
+      ncertBooksForSubject
+        .filter((b) => stdFilter === 'all' || b.standard === stdFilter)
+        .reduce((sum, b) => sum + b.chapterCount, 0),
+    [ncertBooksForSubject, stdFilter]
+  );
+  const importedSourceUrls = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of chapters) {
+      if (c.sourceUrl && (c.source === 'uploaded' || c.source === 'ncert')) {
+        map.set(c.sourceUrl, c.id);
+      }
+    }
+    return map;
+  }, [chapters]);
   const visible = (
     stdFilter === 'all' ? chapters : chapters.filter((c) => c.standard === stdFilter)
   ).sort((a, b) => a.standard - b.standard || a.chapterNumber - b.chapterNumber);
@@ -105,7 +122,14 @@ export function SubjectDetailClient({
             <SubjectIcon slug={slug} className="h-6 w-6" />
           </span>
           <div>
-            <h1 className="font-serif text-3xl font-semibold text-ink">{meta.name}</h1>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-serif text-3xl font-semibold text-ink">{meta.name}</h1>
+              {ncertChapterCountForScope > 0 && (
+                <span className="rounded-full bg-forest-tint px-2.5 py-0.5 font-mono text-xs font-semibold text-forest">
+                  {ncertChapterCountForScope} NCERT chapters
+                </span>
+              )}
+            </div>
             <p className="mt-1 max-w-xl text-sm text-ink-secondary">{meta.description}</p>
           </div>
         </div>
@@ -229,6 +253,7 @@ export function SubjectDetailClient({
                 : 'all'
             }
             lockedSubjectSlug={slug}
+            importedSourceUrls={importedSourceUrls}
             compactHeader
             onImported={() => {
               fetch(`/api/textbooks?subject=${encodeURIComponent(slug)}`, { cache: 'no-store' })

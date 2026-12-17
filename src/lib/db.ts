@@ -395,6 +395,14 @@ const AUTO_SCHEMA_STATEMENTS: string[] = [
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
   )`,
+  `ALTER TABLE public.ncert_chapters ADD COLUMN IF NOT EXISTS file_index integer`,
+  `ALTER TABLE public.ncert_chapters ADD COLUMN IF NOT EXISTS unit text`,
+  `ALTER TABLE public.ncert_chapters ADD COLUMN IF NOT EXISTS label_kind text NOT NULL DEFAULT 'Ch.'`,
+  `ALTER TABLE public.ncert_chapters ADD COLUMN IF NOT EXISTS is_titled boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE public.ncert_chapters ADD COLUMN IF NOT EXISTS portal_url text`,
+  `ALTER TABLE public.ncert_chapters ADD COLUMN IF NOT EXISTS curated_chapter_id text`,
+  `ALTER TABLE public.ncert_chapters ADD COLUMN IF NOT EXISTS content_status text NOT NULL DEFAULT 'catalog_only'`,
+  `CREATE INDEX IF NOT EXISTS ncert_chapters_scope_idx ON public.ncert_chapters (standard, subject_slug, book_code, chapter_number)`,
 
   `CREATE TABLE IF NOT EXISTS public.textbook_chunks (
     id text PRIMARY KEY,

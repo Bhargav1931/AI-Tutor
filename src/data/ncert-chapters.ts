@@ -13,12 +13,14 @@
  * - Classes 9–12: Rationalised NCERT textbooks (matching book codes in ncert-catalog.ts)
  */
 
-import type { SubjectSlug } from '@/types';
+import type { SubjectSlug, TextbookChapter } from '@/types';
 import { NCERT_CATALOG, NCERT_CATALOG_MAP, type NcertBookEntry } from './ncert-catalog';
 
 export interface NcertChapterEntry {
-  /** Unique deterministic key, e.g. "jesc1-01" */
+  /** Unique deterministic short key, e.g. "jesc1-01" */
   id: string;
+  /** Database primary key in public.ncert_chapters, matching scripts/ingest-ncert.py */
+  dbId: string;
   bookCode: string;
   bookTitle: string;
   standard: number;
@@ -1381,6 +1383,7 @@ function buildChaptersForBook(book: NcertBookEntry): NcertChapterEntry[] {
 
     out.push({
       id,
+      dbId: getNcertChapterDbId(book.code, i),
       bookCode: book.code,
       bookTitle: book.title,
       standard: book.standard,
@@ -1538,4 +1541,87 @@ export function findMatchingNcertChapter(
 
 export function getNcertBookPrelimsUrl(bookCode: string): string {
   return `https://ncert.nic.in/textbook/pdf/${bookCode}ps.pdf`;
+}
+
+/**
+ * Deterministic `public.ncert_chapters.id` matching `scripts/ingest-ncert.py`
+ * (`ncert-{bookCode}-ch{nn}`), so full-PDF ingestion cleanly upgrades the same row.
+ */
+export function getNcertChapterDbId(bookCode: string, fileIndex: number): string {
+  return `ncert-${bookCode}-ch${String(fileIndex).padStart(2, '0')}`;
+}
+
+let CHAPTER_BY_ID_CACHE: Map<string, NcertChapterEntry> | null = null;
+
+function getChapterLookup(): Map<string, NcertChapterEntry> {
+  if (CHAPTER_BY_ID_CACHE) return CHAPTER_BY_ID_CACHE;
+  const map = new Map<string, NcertChapterEntry>();
+  for (const ch of getAllNcertChapters()) {
+    map.set(ch.id, ch);
+    map.set(ch.dbId, ch);
+  }
+  CHAPTER_BY_ID_CACHE = map;
+  return map;
+}
+
+/** Look up an official NCERT chapter by either short ID (`jesc1-01`) or DB ID (`ncert-jesc1-ch01`). */
+export function getNcertChapterById(id: string): NcertChapterEntry | null {
+  return getChapterLookup().get(id) ?? null;
+}
+
+/** Subject slugs that have at least one official NCERT textbook in the given standard. */
+export function getNcertSubjectsForStandard(standard: number): SubjectSlug[] {
+  const seen = new Set<SubjectSlug>();
+  for (const book of NCERT_CATALOG) {
+    if (book.standard === standard) seen.add(book.subjectSlug);
+  }
+  return Array.from(seen);
+}
+
+/**
+ * Convert a public NCERT TOC entry into a metadata-only `TextbookChapter` shell
+ * (zero copyrighted body text; `sections: []`) for the reader & database seed.
+ */
+export function ncertEntryToTextbookChapter(entry: NcertChapterEntry): TextbookChapter {
+  const nn = String(entry.fileIndex).padStart(2, '0');
+  const label = `${entry.labelKind} ${entry.chapterNumber}`;
+  const unitNote = entry.unit ? ` · ${entry.unit}` : '';
+  const summary = `Official NCERT Class ${entry.standard} ${entry.ncertSubject} (${entry.bookTitle}${unitNote}) — ${label}. Open the official chapter PDF on ncert.nic.in or import it in one click to read and chat with full text.`;
+  const difficulty: TextbookChapter['difficulty'] =
+    entry.standard <= 5 ? 'Foundational' : entry.standard >= 11 ? 'Deep Dive' : 'Core';
+
+  const tags = Array.from(
+    new Set(
+      [
+        'ncert',
+        `class-${entry.standard}`,
+        entry.bookCode,
+        entry.subjectSlug,
+        entry.medium.toLowerCase(),
+        entry.edition.toLowerCase(),
+        ...(entry.stream ? [entry.stream.toLowerCase()] : []),
+      ].filter(Boolean)
+    )
+  );
+
+  return {
+    id: entry.dbId,
+    bookCode: entry.bookCode,
+    standard: entry.standard,
+    subjectSlug: entry.subjectSlug,
+    chapterNumber: entry.chapterNumber,
+    title: entry.title,
+    bookTitle: entry.bookTitle,
+    summary,
+    estimatedMinutes: entry.standard <= 5 ? 10 : entry.standard <= 8 ? 14 : 18,
+    pageRange: 'Official PDF',
+    difficulty,
+    tags,
+    sections: [],
+    source: 'ncert',
+    sourceKind: 'ncert',
+    sourceUrl: entry.pdfUrl,
+    fileName: `${entry.bookCode}${nn}.pdf`,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  };
 }

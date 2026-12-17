@@ -6,6 +6,7 @@ import {
   NCERT_TOTAL_CHAPTERS,
 } from '@/data/ncert-chapters';
 import type { NcertBookEntry } from '@/data/ncert-catalog';
+import { ensureCatalogSeeded } from '@/lib/store';
 import type { SubjectSlug } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -24,6 +25,7 @@ const VALID_MEDIUMS = new Set<string>(['English', 'Hindi', 'Sanskrit']);
 const VALID_STREAMS = new Set<string>(['Core', 'Science', 'Commerce', 'Humanities']);
 
 export async function GET(req: Request) {
+  await ensureCatalogSeeded().catch(() => {});
   const { searchParams } = new URL(req.url);
   const stdParam = searchParams.get('standard');
   const subjectParam = searchParams.get('subject') ?? 'all';
